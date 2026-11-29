@@ -111,6 +111,8 @@ Salvage repairs a near-miss before the one repair call. When the configured acti
 
 `writes_after_repair` defaults to `false`. When true, a write action may dispatch after the one repair call instead of speaking the fallback.
 
+`repeat_user_in_recent` defaults to `false`. When true, the current user line appears both in `Recent:` and in the `User:` footer, matching routers whose small models anchor on the repeated turn. It still counts inside `max_recent_turns`.
+
 ## The contract line
 
 `compile` renders the actions into one line and keeps it in `Compiled::contract_line()`:

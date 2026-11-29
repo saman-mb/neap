@@ -139,8 +139,16 @@ impl Session {
         if let Some(effect) = host.try_fast(text) {
             return self.finish_fast(effect);
         }
-        let recent = self.recent_before_push();
+        let keep = if self.compiled.repeat_user_in_recent {
+            self.compiled.max_recent_turns.saturating_sub(1)
+        } else {
+            self.compiled.max_recent_turns
+        };
+        let mut recent = self.recent_before_push(keep);
         self.push_ring(Role::User, text.to_string());
+        if self.compiled.repeat_user_in_recent {
+            recent.push((Role::User, text.to_string()));
+        }
         let blocks = host.context(&TurnView {
             user_text: text,
             memory: &self.memory,
@@ -212,8 +220,7 @@ impl Session {
         }
     }
 
-    fn recent_before_push(&self) -> Vec<(Role, String)> {
-        let keep = self.compiled.max_recent_turns;
+    fn recent_before_push(&self, keep: usize) -> Vec<(Role, String)> {
         let skip = self.ring.len().saturating_sub(keep);
         self.ring
             .iter()
@@ -279,7 +286,7 @@ impl Session {
         let repairing = matches!(self.phase, Phase::Waiting { repair: true });
         if !repairing {
             self.buf.push_str(&format!(
-                "\nPrevious output failed validation ({reason}). {}\n",
+                "\nPrevious output failed validation ({reason}). {}",
                 self.compiled.prompt_footer
             ));
             self.phase = Phase::Waiting { repair: true };
@@ -944,6 +951,37 @@ fields = [{ name = "reply", type = "string", required = true }]
         assert!(prompt.contains("Recent:\nuser: SEED-USER\nassistant: SEED-BOT\n"));
         assert!(prompt.contains("User: CURRENT-MARKER\n"));
         assert_eq!(prompt.matches("CURRENT-MARKER").count(), 1);
+    }
+
+    #[test]
+    fn repeat_user_in_recent_appends_the_current_turn() {
+        let text = r#"
+[persona]
+text = "P"
+[pipeline]
+repeat_user_in_recent = true
+[fallback]
+text = "fb"
+[[action]]
+name = "answer"
+description = "Speak"
+reply = "handler"
+fallback = true
+fields = [{ name = "reply", type = "string", required = true }]
+"#;
+        let (mut session, _) = open(text);
+        session.seed_recent(&[
+            (Role::User, "SEED-ONE".to_string()),
+            (Role::Assistant, "SEED-TWO".to_string()),
+            (Role::User, "SEED-THREE".to_string()),
+        ]);
+        let mut host = Script::default();
+        host.outputs
+            .push_back(r#"{"action":"answer","reply":"ok"}"#.to_string());
+        session.run(&mut host, "CURRENT-MARKER").unwrap();
+        let prompt = &host.calls[0].prompt;
+        assert!(prompt.contains("Recent:\nuser: SEED-ONE\nassistant: SEED-TWO\nuser: SEED-THREE\nuser: CURRENT-MARKER\n"));
+        assert_eq!(prompt.matches("CURRENT-MARKER").count(), 2);
     }
 
     #[test]

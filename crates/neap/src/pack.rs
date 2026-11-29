@@ -106,7 +106,6 @@ fn render(
     out.push_str(user);
     out.push('\n');
     out.push_str(footer);
-    out.push('\n');
     out
 }
 
@@ -131,7 +130,7 @@ fn shorten_user(user: &str, budget: usize, footer: &str) -> String {
 }
 
 fn footer_chars(user: &[char], footer: &str) -> usize {
-    "User: ".chars().count() + user.len() + 1 + footer.chars().count() + 1
+    "User: ".chars().count() + user.len() + 1 + footer.chars().count()
 }
 
 fn char_len(text: &str) -> usize {
@@ -228,7 +227,7 @@ fields = [{ name = "reply", type = "string", required = true }]
         ];
         let packed = pack_of(&compiled, &[], "", &recent, "keep-user");
         assert!(packed.prompt.contains("User: keep-user\n"));
-        assert!(packed.prompt.contains("Return ONLY valid JSON.\n"));
+        assert!(packed.prompt.contains("Return ONLY valid JSON."));
         assert!(packed.prompt.contains("new-marker"));
         assert!(!packed.prompt.contains("old-marker"));
     }
@@ -333,7 +332,7 @@ fallback = true
         assert!(packed.prompt.contains("PriorMemory: 0123456789A…\n"));
         assert!(packed
             .prompt
-            .ends_with("User: hi\nReturn ONLY valid AgentTurn JSON.\n"));
+            .ends_with("User: hi\nReturn ONLY valid AgentTurn JSON."));
     }
 
     #[test]
