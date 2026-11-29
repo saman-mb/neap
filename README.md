@@ -46,6 +46,12 @@ fallback = true
 fields = [{ name = "reply", type = "string", required = true }]
 ```
 
+The catalog is the only contract between you and the model. The model never sees your code, your types, or your state — it sees the actions you declared, rendered into one line at the top of the prompt:
+
+```text
+Actions: increment{step?} | answer{reply*}. Return ONLY {"action":"<name>", ...}.
+```
+
 The model chooses from these names and descriptions; your `act` code receives the validated fields. `risk = "write"` marks the unsafe-to-guess kind: a write runs only when the model's first reply was already valid. Mark exactly one action `fallback = true` — its sentence is what the person hears when parsing fails twice. The [catalog reference](docs/catalog.md) lists every key.
 
 ### 2. Implement `Host` on your app's state

@@ -35,6 +35,55 @@ flowchart LR
 
 </details>
 
+## The catalog
+
+The catalog is a short TOML or JSON file where your app declares what the person can ask it to do. It is the only contract between you and the model: the model never sees your code, your types, or your state. It sees the actions you declared, rendered into one contract line at the top of the prompt, and it answers with one JSON object naming an action.
+
+You use it to list the things your app already knows how to do, each with the fields your code needs when it runs. `catalogs/counter.toml` is a complete one, and the code below wires it up on every platform:
+
+```toml
+[persona]
+text = "Reply with one JSON object."
+
+[pipeline]
+preset = "mobile"
+guard = false
+
+[fallback]
+text = "I didn't catch that."
+
+[salvage.aliases]
+response = "reply"
+
+[[salvage.map]]
+field = "step"
+from = ["one", "a"]
+
+[[action]]
+name = "increment"
+description = "Add to the counter"
+risk = "write"
+reply = "handler"
+fields = [{ name = "step", type = "integer" }]
+
+[[action]]
+name = "answer"
+description = "Speak when no other action fits"
+reply = "model"
+fallback = true
+fields = [{ name = "reply", type = "string", required = true }]
+```
+
+`compile` renders the actions into one line the model must answer:
+
+```text
+Actions: increment{step?} | answer{reply*}. Return ONLY {"action":"<name>", ...}.
+```
+
+When the person types "add one", the model answers `{"action":"increment","step":"one"}` or `{"action":"increment","step":1}` — the salvage keys quietly repair the small mistakes, renaming `response` to `reply` and mapping the word "one" to `1`. neap validates the answer against the catalog and hands `act` the typed fields. Anything the catalog does not declare is rejected, so the model cannot invent a capability your app never wrote. `risk = "write"` marks the unsafe-to-guess kind: a write runs only when the model's first reply was valid. Exactly one action carries `fallback = true`; its sentence is what the person hears after two bad replies.
+
+The [catalog reference](catalog.md) lists every key, the lints, and every salvage rule.
+
 ## macOS, Windows, and Linux
 
 Add the crate to the app's `Cargo.toml` and call `Session::run` from the code that handles a user message.
@@ -61,6 +110,61 @@ If your UI owns the main thread, run the turn off it. `run` calls `complete` syn
 2. Drop the lock, call `complete`, then `resume` with the string.
 3. `resume` performs the action, asks for the one repair, or returns the fallback.
 
+The whole integration in Rust, against the catalog above:
+
+```rust
+use std::sync::Arc;
+use neap::{compile, ActionCall, Block, Effect, Host, InferRequest, Session, TurnView};
+
+struct Counter {
+    value: i64,
+}
+
+impl Host for Counter {
+    fn complete(&mut self, req: &InferRequest) -> String {
+        // Your runtime, linked straight into this binary: send the
+        // packed prompt, return the raw reply.
+        llama.generate(&req.prompt)
+    }
+
+    fn context(&mut self, _: &TurnView) -> Vec<Block> {
+        vec![Block::new(format!("counter: {}", self.value))]
+    }
+
+    fn try_fast(&mut self, text: &str) -> Option<Effect> {
+        if text.trim().eq_ignore_ascii_case("reset") {
+            self.value = 0;
+            return Some(Effect::say("Reset."));
+        }
+        None
+    }
+
+    fn act(&mut self, call: &ActionCall) -> Effect {
+        match call.name.as_str() {
+            "increment" => {
+                let step = call.args.get("step").and_then(|v| v.as_i64()).unwrap_or(1);
+                self.value += step;
+                Effect::say(format!("Counter at {}.", self.value))
+            }
+            _ => Effect::say("Done."),
+        }
+    }
+}
+
+fn main() -> Result<(), neap::Error> {
+    let compiled = Arc::new(compile(include_str!("counter.toml"))?);
+    let mut session = Session::new(compiled);
+    let mut counter = Counter { value: 0 };
+
+    // Wherever your app receives a message from the person.
+    let (effect, _) = session.run(&mut counter, "add one")?;
+    println!("{}", effect.reply);
+    Ok(())
+}
+```
+
+The full version, with argument handling and the model's reply scripted so it runs without weights, is `examples/counter/src/main.rs`. The catalog declares the actions; `act` is the only place they run. Nothing the person types reaches your app except through a declared, validated action.
+
 The model runtime is yours. On macOS, MLX is available through its Swift package, so a SwiftUI app can use `neap` through the iOS path instead. In a Rust binary, llama.cpp and other C or Rust runtimes link normally.
 
 ## iOS
@@ -84,6 +188,46 @@ Once that wrapper exists, the integration is:
 
 Swift owns the model because MLX and Foundation Models are Swift frameworks. neap never sees the runtime.
 
+The Swift side of the same catalog. The bindings are the next piece; the names below are the surface they will expose, and the Rust underneath them is unchanged:
+
+```swift
+let compiled = try Neap.compile(catalogToml)   // counter.toml from the app bundle
+let session = NeapSession(compiled)
+
+struct CounterHost: NeapHost {
+    var app: AppState
+
+    // Runs on your background queue.
+    func complete(_ req: InferRequest) -> String {
+        // MLX or Foundation Models: send the packed prompt, return raw text.
+        mlx.generate(prompt: req.prompt)
+    }
+
+    func context(_ turn: TurnView) -> [Block] {
+        [Block(text: "counter: \(app.counter)")]
+    }
+
+    func tryFast(_ text: String) -> Effect? { nil }
+
+    func act(_ call: ActionCall) -> Effect {
+        switch call.name {
+        case "increment":
+            let step = call.args["step"] as? Int ?? 1
+            app.counter += step
+            return Effect.say("Counter at \(app.counter).")
+        default:
+            return Effect.say("Done.")
+        }
+    }
+}
+
+// When the person sends a message:
+let effect = try session.run(CounterHost(app: app), "add one")
+DispatchQueue.main.async { model.reply = effect.reply }
+```
+
+Same catalog, same contract line, same validation. Only the language of `complete` and `act` changed.
+
 ## Android
 
 The crate compiles for the Android targets today:
@@ -102,6 +246,38 @@ Once that wrapper exists, the integration is:
 3. Copy the `.so` files into `app/src/main/jniLibs`.
 4. In Kotlin, implement the host callbacks. `complete` calls LiteRT, and `act` changes app state.
 5. Call the session from a background dispatcher and return the `Effect` to the main dispatcher.
+
+The Kotlin side of the same catalog, through JNI or UniFFI:
+
+```kotlin
+val compiled = Neap.compile(catalogToml)   // counter.toml from the assets
+val session = NeapSession(compiled)
+
+class CounterHost(private val app: AppState) : NeapHost {
+    override fun complete(req: InferRequest): String =
+        liteRt.generate(req.prompt)          // LiteRT, on a worker thread
+
+    override fun context(turn: TurnView): List<Block> =
+        listOf(Block("counter: ${app.counter}"))
+
+    override fun tryFast(text: String): Effect? = null
+
+    override fun act(call: ActionCall): Effect = when (call.name) {
+        "increment" -> {
+            val step = (call.args["step"] as? Double)?.toInt() ?: 1
+            app.counter += step
+            Effect.say("Counter at ${app.counter}.")
+        }
+        else -> Effect.say("Done.")
+    }
+}
+
+// When the person sends a message:
+scope.launch {
+    val effect = session.run(CounterHost(app), "add one")
+    withContext(Dispatchers.Main) { viewState.reply = effect.reply }
+}
+```
 
 ## Sharing the boundary
 

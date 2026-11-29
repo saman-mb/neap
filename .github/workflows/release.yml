@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write         # push tags
+      id-token: write         # GHA OIDC for crates.io
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if release is necessary
+        id: check
+        run: |
+          LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          if [ "$LATEST_TAG" = "$(git rev-parse --short HEAD)" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Latest tag matches HEAD — no new changes since last release."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Changes detected since last tag."
+          fi
+
+      - name: Skip if no changes
+        if: steps.check.outputs.skip == 'true'
+        run: echo "Nothing to release."
+        continue-on-error: true
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install cargo-release
+        run: cargo install cargo-release
+
+      - name: Determine bump level
+        id: bump
+        run: |
+          # Read bump from commit message: [bump:minor] or [bump:major]
+          BUMP=$(git log -1 --format='%B' | head -1 | grep -oP '\[bump:\K[^]]+' || echo "patch")
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests
+        run: cargo test --workspace --no-test-threads
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Release to crates.io
+        env:
+          CARGO_TERM_COLOR: always
+        run: cargo release --release --bump ${{ steps.bump.outputs.bump }} --no-build
+
+      - name: Push tag
+        run: git push origin ${{ steps.bump.outputs.bump }} --tags
