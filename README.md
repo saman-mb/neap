@@ -172,17 +172,13 @@ The [platform notes](docs/platforms.md) list the target triples and the build co
 
 ## The catalog
 
-A catalog is TOML or JSON. Every action has a `name`, a `description` of 80 characters or fewer, and any fields. `compile` renders the actions into one contract line and keeps it:
+A catalog is TOML or JSON, kept next to your code. Every action has a `name`, a `description` of 80 characters or fewer — the words the model reads to choose — and any fields. `compile` renders the actions into the one contract line shown above and checks the whole file once at startup.
 
-```text
-Actions: ack. Return ONLY {"action":"<name>", ...}.
-```
-
-`risk` is `read`, `write`, or `ui`. `reply = "handler"` means your code chooses the sentence. `reply = "model"` lets the JSON carry one. Mark exactly one action `fallback = true`. The person sees `[fallback].text` when parsing fails twice.
+`risk` is `read`, `write`, or `ui`. `reply = "handler"` means your code chooses the sentence; `reply = "model"` lets the JSON carry one. Mark exactly one action `fallback = true`; the person sees `[fallback].text` when parsing fails twice.
 
 A misspelled action name is matched to the closest declared name when one is clearly closest, so `incrment` still reaches `increment`. `compile` warns when two action names are close enough for that match to be ambiguous.
 
-The [catalog reference](docs/catalog.md) lists every key and every lint.
+The [catalog reference](docs/catalog.md) shows the whole counter catalog, annotated, and lists every key, budget, salvage rule, and lint.
 
 ## The Host
 
