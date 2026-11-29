@@ -1,0 +1,31 @@
+[persona]
+text = "Reply with one JSON object."
+
+[pipeline]
+preset = "mobile"
+guard = false
+
+[fallback]
+text = "I didn't catch that."
+
+[salvage.aliases]
+response = "reply"
+
+[[salvage.map]]
+field = "step"
+from = ["one", "a"]
+to = "1"
+
+[[action]]
+name = "increment"
+description = "Add to the counter"
+risk = "write"
+reply = "handler"
+fields = [{ name = "step", type = "integer" }]
+
+[[action]]
+name = "answer"
+description = "Speak when no other action fits"
+reply = "model"
+fallback = true
+fields = [{ name = "reply", type = "string", required = true }]
