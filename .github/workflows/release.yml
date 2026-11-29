@@ -8,8 +8,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write         # push tags
-      id-token: write         # GHA OIDC for crates.io
+      contents: write
+      id-token: write
 
     steps:
       - name: Checkout
@@ -30,7 +30,7 @@ jobs:
           fi
 
       - name: Skip if no changes
-        if: steps.check.outputs.skip == 'true'
+        if: ${{ steps.check.outputs.skip == 'true' }}
         run: echo "Nothing to release."
         continue-on-error: true
 
@@ -45,7 +45,6 @@ jobs:
       - name: Determine bump level
         id: bump
         run: |
-          # Read bump from commit message: [bump:minor] or [bump:major]
           BUMP=$(git log -1 --format='%B' | head -1 | grep -oP '\[bump:\K[^]]+' || echo "patch")
           echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
 
