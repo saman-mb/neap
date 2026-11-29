@@ -1,5 +1,3 @@
-# neap
-
 ![An etched crescent moon with the word neap coming out of its hollow, above one low wave.](assets/hero.png)
 
 > The moon asks once. The tide answers.
