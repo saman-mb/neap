@@ -8,7 +8,7 @@ Write the way the docs already write: short declarative sentences, plain words, 
 
 ## Diagrams
 
-Diagrams are hand-authored SVG in `assets/`, in the house style of `assets/architecture.svg`. The current set: `architecture.svg` (one turn through the session) and `integration-desktop.svg`, `integration-ios.svg`, `integration-android.svg` (how the core sits inside each kind of app).
+Diagrams are hand-authored SVG in `assets/`, in the house style of `assets/architecture.svg`. The current set: `architecture.svg` (one turn through the session) and `integration.svg` (how the core sits inside a desktop, iOS, or Android app).
 
 House style:
 

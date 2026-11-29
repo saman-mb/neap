@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 520" width="1120" height="520" role="img" aria-labelledby="title desc">
-  <title id="title">neap inside an iOS app</title>
-  <desc id="desc">The user's text reaches the SwiftUI app, which calls run through the Swift bindings and the XCFramework. On the Rust side, neap packs the prompt and calls Host::complete back across the boundary, which drives MLX or Foundation Models in Swift. The raw string returns through resume, is validated with one repair allowed, and dispatch hands the action to Host::act in the app, which returns the reply the person hears. Swift owns the model; neap never sees the runtime.</desc>
+  <title id="title">neap inside an app</title>
+  <desc id="desc">The user's text reaches the app's own code — Swift, Kotlin, or Rust — which calls run through the bindings on mobile, or directly on desktop. On the Rust side, neap packs the prompt and calls Host::complete back, which drives the model runtime the app already uses. The raw string returns through resume, is validated with one repair allowed, and dispatch hands the action to Host::act, which changes app state and returns the reply. The app owns the model; neap never sees the runtime.</desc>
 
   <style>
     .paper { fill: #efe6d4; }
@@ -31,7 +31,7 @@
 
   <rect class="paper" x="0" y="0" width="1120" height="520"/>
 
-  <text class="band" x="60" y="44">One turn across the FFI boundary</text>
+  <text class="band" x="60" y="44">One turn, wherever it runs</text>
 
   <!-- row 1 : the call -->
   <rect class="box" x="60" y="88" width="160" height="64" rx="7"/>
@@ -41,16 +41,16 @@
   <line class="edge" x1="220" y1="120" x2="272" y2="120" marker-end="url(#arrow)"/>
 
   <rect class="host" x="280" y="88" width="200" height="64" rx="7"/>
-  <text class="title" x="380" y="116">SwiftUI app</text>
-  <text class="sub" x="380" y="136">state + UI</text>
+  <text class="title" x="380" y="116">app code</text>
+  <text class="sub" x="380" y="136">Swift, Kotlin, or Rust</text>
 
   <line class="edge" x1="480" y1="120" x2="532" y2="120" marker-end="url(#arrow)"/>
   <text class="label" x="506" y="112" style="font-size:12px">run(text)</text>
 
   <rect class="host" x="540" y="88" width="240" height="64" rx="7"/>
-  <text class="title" x="660" y="116">Swift bindings</text>
-  <text class="sub" x="660" y="136">XCFramework</text>
-  <text class="label-a" x="660" y="170" style="font-size:12.5px">the next piece, not in this repo yet</text>
+  <text class="title" x="660" y="116">bindings</text>
+  <text class="sub" x="660" y="136">XCFramework, JNI, UniFFI</text>
+  <text class="label-a" x="660" y="170" style="font-size:12.5px">the next piece on mobile; a direct call on desktop</text>
 
   <line class="accent" x1="780" y1="120" x2="832" y2="120" marker-end="url(#arrow-a)"/>
   <text class="label-a" x="806" y="112" style="font-size:12px">FFI call</text>
@@ -66,14 +66,14 @@
 
   <rect class="host" x="840" y="240" width="220" height="64" rx="7"/>
   <text class="title" x="950" y="268">complete</text>
-  <text class="sub" x="950" y="288">Host::complete, in Swift</text>
+  <text class="sub" x="950" y="288">Host::complete, app side</text>
 
   <line class="edge" x1="840" y1="272" x2="788" y2="272" marker-end="url(#arrow)"/>
   <text class="label" x="814" y="264" style="font-size:12px">the packed prompt</text>
 
   <rect class="host" x="520" y="240" width="260" height="64" rx="7"/>
   <text class="title" x="650" y="268">model</text>
-  <text class="sub" x="650" y="288">MLX or Foundation Models</text>
+  <text class="sub" x="650" y="288">MLX, LiteRT, llama.cpp</text>
 
   <line class="edge" x1="520" y1="272" x2="468" y2="272" marker-end="url(#arrow)"/>
   <text class="label" x="494" y="264" style="font-size:12px">raw text</text>
@@ -107,5 +107,5 @@
   <rect class="pill" x="512" y="401" width="300" height="46" rx="23"/>
   <text class="label" x="662" y="429" style="font-style:normal">reply in the app</text>
 
-  <text class="label" x="560" y="482">Swift owns the model. neap never sees the runtime.</text>
+  <text class="label" x="560" y="482">The app owns the model. neap never sees the runtime.</text>
 </svg>
