@@ -1,24 +1,35 @@
 # Writing a catalog
 
-A catalog is TOML or JSON. `compile` treats input that starts with `{` as JSON. This page lists every key. The counter's own catalog, `catalogs/counter.toml`, is the complete example.
+The catalog is a short TOML or JSON file that declares the actions your app allows. It is the only thing the model ever sees of your app: `compile` renders the names, descriptions, and field shapes into one contract line at the top of every prompt, and the model answers by picking one of them.
 
-## Skeleton
+You use it to draw a hard border around the model. Whatever the person types, the model's reply must name a declared action or the turn fails — into the one repair, then your own fallback sentence. The model can offer what you wrote and nothing else: no invented capabilities, no freeform commands, no surprise writes.
+
+Write the file once, keep it next to your code, and grow it as your app grows. `compile` accepts TOML, or JSON when the input starts with `{`. This page lists every key.
+
+## A whole catalog
+
+`catalogs/counter.toml` is a complete catalog, annotated. The actions and the fallback sentence are required; the rest is optional:
 
 ```toml
 [persona]
+# Spoken once at the top of every prompt.
 text = "Reply with one JSON object."
 
 [pipeline]
+# "mobile" is the only preset. It records the intended budget profile.
 preset = "mobile"
 guard = false
 
 [fallback]
+# The sentence the person hears after two bad replies.
 text = "I didn't catch that."
 
 [salvage.aliases]
+# The model said "response"; the field is "reply".
 response = "reply"
 
 [[salvage.map]]
+# The model said "one" or "a"; validation wants "1".
 field = "step"
 from = ["one", "a"]
 to = "1"
@@ -26,29 +37,39 @@ to = "1"
 [[action]]
 name = "increment"
 description = "Add to the counter"
+# A write changes app state, so it runs only on a valid first reply.
 risk = "write"
+# Your act() chooses the sentence.
 reply = "handler"
 fields = [{ name = "step", type = "integer" }]
 
 [[action]]
 name = "answer"
 description = "Speak when no other action fits"
+# The JSON itself carries the sentence.
 reply = "model"
+# The action the model should choose when nothing else fits.
 fallback = true
 fields = [{ name = "reply", type = "string", required = true }]
 ```
 
+`compile` renders the actions into the one line the model must answer:
+
+```text
+Actions: increment{step?} | answer{reply*}. Return ONLY {"action":"<name>", ...}.
+```
+
+From there a turn is mechanical: the model returns `{"action":"increment","step":2}`, neap checks the name and fields against the catalog, and `Host::act` receives the typed arguments. The sections below list every key and every rule.
+
 ## Actions
 
-Each action needs a `name`, a `description`, and any `fields`. The name is a lowercase identifier: letters, digits, and underscores, starting with a letter, at most 16 characters. The description is required and capped at 80 characters.
+Each action needs a `name`, a `description`, and any `fields`. The name is a lowercase identifier: letters, digits, and underscores, starting with a letter, at most 16 characters. The description is required and capped at 80 characters — it is what the model reads to choose, so say what the action does for the person, not what it does in your code.
 
-`risk` is `read`, `write`, or `ui`, and defaults to `read`. A write is a change to app state. A read is safe to repeat. `ui` is a navigation or presentation change.
+`risk` is `read`, `write`, or `ui`, and defaults to `read`. A write is a change to app state; a read is safe to repeat; `ui` is navigation or a presentation change.
 
-`reply` is `handler` or `model`, and defaults to `handler`. A handler action speaks the sentence its `act` returns. A model action lets the JSON carry a `reply` field, which `act` can still override.
+`reply` is `handler` or `model`, and defaults to `handler`. A handler action speaks the sentence its `act` returns. A model action lets the JSON carry a `reply` field, which `act` can still override. A write action cannot use `reply = "model"`; `compile` rejects it.
 
-A write action cannot use `reply = "model"`. `compile` rejects it.
-
-Names are matched with case folded. A typo within one edit of a short name, or two edits of a longer one, is recovered during salvage when exactly one action is closest. If two actions are equally close, the guess is skipped and the turn takes the normal repair path.
+Names are matched with the case folded. A typo within one edit of a short name, or two edits of a longer one, is recovered during salvage when exactly one action is closest. When two actions are equally close, the guess is skipped and the turn takes the normal repair path.
 
 Mark exactly one action `fallback = true`. It is the action the model should choose when nothing else fits. Failed parsing shows `[fallback].text` to the person; the fallback action is not run automatically.
 
@@ -56,11 +77,11 @@ A catalog needs at least one action. More than 12 produces a warning. More than 
 
 ## Fields
 
-A field has a `name`, a `type`, and an optional `required` flag. Field names follow the same rules as action names.
+Each field has a `name`, a `type`, and an optional `required` flag. Field names follow the same rules as action names.
 
 | Type | JSON it accepts |
 | --- | --- |
-| `string` | A string |
+| `string` | A JSON string |
 | `number` | Any JSON number |
 | `integer` | A whole number, including `2.0` |
 | `bool` | `true` or `false` |
@@ -69,11 +90,11 @@ A field has a `name`, a `type`, and an optional `required` flag. Field names fol
 
 `required` defaults to `false`. In the contract line, a required field gets `*` and an optional field gets `?`.
 
-Validation rejects a missing required field, a `null`, and a value of the wrong type. Unknown keys in the JSON are dropped once the action is known, and the `action` key itself is removed from `ActionCall.args`.
+Validation rejects a missing required field, a `null`, and a value of the wrong type. Unknown keys in the model's JSON are dropped once the action is known, and the `action` key itself is removed from `ActionCall.args`, so your code only ever sees clean, typed fields.
 
 ## Budget
 
-All limits live under `[budget]` and every key is optional.
+All limits live under `[budget]`, and every key is optional.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -85,9 +106,11 @@ All limits live under `[budget]` and every key is optional.
 | `compaction_chars` | 320 | Size of the folded memory note |
 | `compaction_after_turns` | 12 | Excess turns before folding |
 
+The defaults are small on purpose: the app shares the device's memory with the model, so it cannot afford a long prompt or a long decode. Raise them only if your device can pay for it.
+
 ## Salvage
 
-Salvage repairs a near-miss before the one repair call. The built-in pass renaming a top-level `intent` to `action` is always on.
+Salvage repairs near-misses before the one repair call. The built-in pass renaming top-level `intent` to `action` is always on.
 
 `[salvage.aliases]` maps another JSON key to a real field. The example turns `"response"` into `"reply"`. An alias applies only when the target key is absent.
 
@@ -95,9 +118,9 @@ Salvage repairs a near-miss before the one repair call. The built-in pass renami
 
 ## Pipeline
 
-`preset` is `mobile`, the only accepted value. It records the intended budget profile.
+`preset` is `"mobile"`, the only accepted value. It records the intended budget profile.
 
-`guard` defaults to `false`. When true, a model-authored sentence is passed to `Host::guard`, and a rejection replaces it with `[fallback].text`.
+`guard` defaults to `false`. When true, a model-authored sentence is passed to `Host::guard`, and a rejection replaces it with `[fallback].text`. Handler sentences skip the guard.
 
 ## The contract line
 
@@ -107,7 +130,7 @@ Salvage repairs a near-miss before the one repair call. The built-in pass renami
 Actions: increment{step?} | answer{reply*}. Return ONLY {"action":"<name>", ...}.
 ```
 
-That line is part of the stable prefix, so its bytes stay the same for the life of the process.
+That line is part of the stable prefix, so its bytes stay the same for the life of the process, and the model runtime can hold it in its KV cache.
 
 ## Lints
 
@@ -122,7 +145,7 @@ Errors:
 - an unknown `risk` or `reply`;
 - a write action with `reply = "model"`;
 - an alias or value-map target that is not a known field;
-- a preset other than `mobile`;
+- a preset other than `"mobile"`;
 - missing or empty fallback text;
 - more than 24 actions.
 
