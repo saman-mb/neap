@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 720" width="1120" height="720" role="img" aria-labelledby="title desc">
+  <title id="title">neap architecture</title>
+  <desc id="desc">A catalog compiles once into a contract and a budget. A turn starts, can answer from a fast check, or packs the prompt and waits for the host's model call. Resume salvages and validates the answer, then dispatches the action to the host. Invalid answers get one repair, then the fallback text.</desc>
+
+  <style>
+    .paper { fill: #efe6d4; }
+    .box { fill: #f8f1e3; stroke: #2b2520; stroke-width: 1.6; }
+    .host { fill: #e9dcc7; stroke: #2b2520; stroke-width: 1.6; stroke-dasharray: 5 3; }
+    .done { fill: #2b2520; stroke: #2b2520; stroke-width: 1.6; }
+    .pill { fill: #f8f1e3; stroke: #2b2520; stroke-width: 1.4; stroke-dasharray: 4 4; }
+    .title { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-size: 20px; fill: #2b2520; text-anchor: middle; }
+    .title-l { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-size: 19px; fill: #f6efe1; text-anchor: middle; }
+    .sub { font-family: "SF Mono", "Menlo", monospace; font-size: 11.5px; fill: #7a6e5c; text-anchor: middle; }
+    .sub-l { font-family: "SF Mono", "Menlo", monospace; font-size: 11.5px; fill: #d9cdb8; text-anchor: middle; }
+    .band { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-style: italic; font-size: 16px; fill: #7a6e5c; }
+    .edge { fill: none; stroke: #2b2520; stroke-width: 1.5; }
+    .dash { fill: none; stroke: #2b2520; stroke-width: 1.3; stroke-dasharray: 5 5; }
+    .accent { fill: none; stroke: #a4513c; stroke-width: 1.5; }
+    .label { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-style: italic; font-size: 13px; fill: #7a6e5c; text-anchor: middle; }
+    .label-a { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-style: italic; font-size: 13px; fill: #a4513c; text-anchor: middle; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#2b2520"/>
+    </marker>
+    <marker id="arrow-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#a4513c"/>
+    </marker>
+  </defs>
+
+  <rect class="paper" x="0" y="0" width="1120" height="720"/>
+
+  <text class="band" x="60" y="44">Declared once</text>
+
+  <!-- catalog -->
+  <rect class="box" x="60" y="64" width="220" height="64" rx="7"/>
+  <text class="title" x="170" y="92">catalog</text>
+  <text class="sub" x="170" y="112">TOML or JSON</text>
+
+  <line class="edge" x1="280" y1="96" x2="332" y2="96" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="340" y="64" width="170" height="64" rx="7"/>
+  <text class="title" x="425" y="92">compile</text>
+  <text class="sub" x="425" y="112">one contract line</text>
+
+  <line class="edge" x1="510" y1="96" x2="562" y2="96" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="570" y="64" width="330" height="64" rx="7"/>
+  <text class="title" x="735" y="92">Compiled</text>
+  <text class="sub" x="735" y="112">persona · contract · limits</text>
+
+  <text class="label" x="720" y="152" style="text-anchor:start">stable prefix bytes, for the KV cache</text>
+
+  <line class="dash" x1="700" y1="128" x2="700" y2="262" marker-end="url(#arrow)"/>
+  <text class="label" x="712" y="200" style="text-anchor:start">configures</text>
+
+  <text class="band" x="60" y="244">One turn</text>
+
+  <!-- row 1 -->
+  <rect class="box" x="60" y="268" width="200" height="66" rx="7"/>
+  <text class="title" x="160" y="296">user text</text>
+  <text class="sub" x="160" y="316">String</text>
+
+  <line class="edge" x1="260" y1="301" x2="312" y2="301" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="320" y="268" width="200" height="66" rx="7"/>
+  <text class="title" x="420" y="296">start</text>
+  <text class="sub" x="420" y="316">Session::start</text>
+
+  <line class="edge" x1="520" y1="301" x2="572" y2="301" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="580" y="268" width="200" height="66" rx="7"/>
+  <text class="title" x="680" y="296">pack</text>
+  <text class="sub" x="680" y="316">budget: 1400 chars</text>
+
+  <line class="edge" x1="780" y1="301" x2="832" y2="301" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="840" y="268" width="200" height="66" rx="7"/>
+  <text class="title" x="940" y="296">NeedModel</text>
+  <text class="sub" x="940" y="316">Step::NeedModel</text>
+
+  <line class="edge" x1="940" y1="334" x2="940" y2="402" marker-end="url(#arrow)"/>
+
+  <!-- fast path -->
+  <rect class="pill" x="60" y="356" width="200" height="46" rx="23"/>
+  <text class="label" x="160" y="375" text-anchor="middle" style="font-style:normal">Effect</text>
+  <text class="sub" x="160" y="392">no model call</text>
+
+  <path class="dash" d="M340 334 C322 350, 290 372, 260 376" marker-end="url(#arrow)"/>
+  <text class="label" x="300" y="392" style="text-anchor:start;font-size:12.5px">fast check hit</text>
+
+  <!-- row 2 -->
+  <rect class="host" x="840" y="410" width="200" height="66" rx="7"/>
+  <text class="title" x="940" y="438">complete</text>
+  <text class="sub" x="940" y="458">Host::complete</text>
+
+  <line class="edge" x1="840" y1="443" x2="788" y2="443" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="580" y="410" width="200" height="66" rx="7"/>
+  <text class="title" x="680" y="438">resume</text>
+  <text class="sub" x="680" y="458">Session::resume</text>
+
+  <line class="edge" x1="580" y1="443" x2="528" y2="443" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="320" y="410" width="200" height="66" rx="7"/>
+  <text class="title" x="420" y="438">validate</text>
+  <text class="sub" x="420" y="458">salvage + validate</text>
+
+  <line class="edge" x1="320" y1="443" x2="268" y2="443" marker-end="url(#arrow)"/>
+  <text class="label" x="292" y="434" text-anchor="middle" style="font-size:12px">valid</text>
+
+  <rect class="box" x="60" y="410" width="200" height="66" rx="7"/>
+  <text class="title" x="160" y="438">dispatch</text>
+  <text class="sub" x="160" y="458">risk · reply · guard</text>
+
+  <line class="edge" x1="160" y1="476" x2="160" y2="544" marker-end="url(#arrow)"/>
+
+  <!-- row 3 -->
+  <rect class="host" x="60" y="552" width="200" height="66" rx="7"/>
+  <text class="title" x="160" y="580">act</text>
+  <text class="sub" x="160" y="600">Host::act</text>
+
+  <line class="edge" x1="260" y1="585" x2="312" y2="585" marker-end="url(#arrow)"/>
+
+  <rect class="done" x="320" y="552" width="200" height="66" rx="7"/>
+  <text class="title-l" x="420" y="580">Effect</text>
+  <text class="sub-l" x="420" y="600">reply + ui</text>
+
+  <line class="edge" x1="580" y1="585" x2="528" y2="585" marker-end="url(#arrow)"/>
+
+  <rect class="box" x="580" y="552" width="200" height="66" rx="7"/>
+  <text class="title" x="680" y="580">fallback</text>
+  <text class="sub" x="680" y="600">[fallback].text</text>
+
+  <!-- repair and fallback paths -->
+  <path class="accent" d="M400 410 C400 378, 900 378, 900 410" marker-end="url(#arrow-a)"/>
+  <text class="label-a" x="650" y="370">invalid: one repair</text>
+
+  <path class="accent" d="M400 476 C400 520, 680 508, 680 552" marker-end="url(#arrow-a)"/>
+  <text class="label-a" x="560" y="510">still invalid</text>
+
+  <!-- legend -->
+  <rect class="host" x="820" y="654" width="30" height="18" rx="4"/>
+  <text class="label" x="860" y="668" style="text-anchor:start;font-size:12.5px">your Host</text>
+  <rect class="box" x="950" y="654" width="30" height="18" rx="4"/>
+  <text class="label" x="990" y="668" style="text-anchor:start;font-size:12.5px">neap</text>
+</svg>

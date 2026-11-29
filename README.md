@@ -1,6 +1,6 @@
 # neap
 
-![An etched crescent moon with the word neap coming out of its hollow, above one low wave.](docs/hero.png)
+![An etched crescent moon with the word neap coming out of its hollow, above one low wave.](assets/hero.png)
 
 > The moon asks once. The tide answers.
 
@@ -80,6 +80,8 @@ The `InferRequest` borrows the session's prompt buffer, so finish `complete` bef
 A turn gets one model call and at most one repair. There is no third attempt, no tool loop, and no chain of steps.
 
 A `write` action runs only if the first response was already valid. If a write becomes valid only on the repair pass, the person sees the fallback sentence and `act` never runs. Reads and UI actions can still run after a repair.
+
+The [architecture](docs/architecture.md) page follows a turn through the loop, and the [catalog reference](docs/catalog.md) lists every key.
 
 ## Install
 
