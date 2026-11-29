@@ -1,51 +1,88 @@
-# Oneturn
+# neap
 
-Oneturn turns one packed prompt into one JSON action. If that output fails validation, there is one repair call. The app then handles the action. A 1.5B–4B on-device model is the target.
+![A low wave under a quarter moon. The tide barely rises.](docs/neap.svg)
 
-## What it is not
+> a tide of minimum range occurring at the first and the third quarters of the moon.
+>
+> Merriam-Webster, [*neap tide*](https://www.merriam-webster.com/dictionary/neap%20tide). Pronounced neep.
 
-- No tool-call loop, no tool-result message fed back into the model, no planner/executor split, no MCP, no vector store, and no chat-message array beside the prompt.
-- No tokio, async-trait, tracing, reqwest, rusqlite, chrono, or model runtime.
-- No plugin `.so` loader.
-- No proc-macro that generates a per-app staticlib.
-- No stage graph, jump table, or scripting language. There is no `Stage` trait.
-- No GBNF or JSON-schema generator. `InferRequest.grammar` is always `None`.
+neap lets a small model choose one action from a list your app already wrote. It packs a short prompt, reads one JSON object, and hands that action to your code. If the JSON is not valid, the model gets one repair, and then it stops.
 
-## Rust quick start
+You bring the model runtime. neap is built for a 1.5B to 4B model on a phone.
+
+## Try the counter
+
+The counter is a small app in this repo. It has two actions, `increment` and `answer`, and it keeps one number.
 
 ```bash
 cargo run -p counter -- "add 2"
 cargo run -p counter -- reset
 ```
 
-`add 2` prints `Counter is 2.` `reset` prints `Reset.` The example loads `catalogs/counter.toml`, keeps an `i64` in the host, and uses a scripted model. It does not use the network.
+`add 2` prints `Counter is 2.` `reset` prints `Reset.` The counter answers `reset` itself, before any model call. The example scripts the model's reply, so it needs no network and no weights.
 
-## Catalog
+## Write down the actions
 
-Write the catalog in TOML or JSON. `compile` accepts both. JSON uses the same field names as TOML. The compiler renders one contract line and returns warnings on `Compiled`. An error lint fails compilation.
+A catalog is a TOML or JSON file. `compile` accepts either. This is the counter's catalog, with the salvage table left out:
 
-`catalogs/counter.toml` is the fixture the tests and the example load.
+```toml
+[persona]
+text = "Reply with one JSON object."
 
-## Host
+[fallback]
+text = "I didn't catch that."
 
-Implement `Host`:
+[[action]]
+name = "increment"
+description = "Add to the counter"
+risk = "write"
+reply = "handler"
+fields = [{ name = "step", type = "integer" }]
 
-- `complete` runs the model on an `InferRequest` and returns the raw string.
-- `context` returns live app state as `Block`s for this turn.
-- `try_fast` handles a turn with no model call.
-- `act` performs one parsed action and returns an `Effect`.
-- `guard` reviews a model-written sentence. The default accepts it. The catalog turns the check on.
+[[action]]
+name = "answer"
+description = "Speak when no other action fits"
+reply = "model"
+fallback = true
+fields = [{ name = "reply", type = "string", required = true }]
+```
 
-`FastCheck` values pushed onto the session run before `try_fast`.
+Give every action a short name, a description of 80 characters or fewer, and the fields it may carry. `compile` keeps one contract line from that list. For the counter it is:
 
-## start, resume, and run
+```text
+Actions: increment{step?} | answer{reply*}. Return ONLY {"action":"<name>", ...}.
+```
 
-`start` packs the prompt and returns `Step::NeedModel` without calling `complete`. `resume` takes the model string and either dispatches, asks for the one repair call, or finishes. Callers that share a lock use this pair so the lock is not held across inference.
+A question mark means the field is optional. A star means the model has to include it.
 
-`run` is the convenience path for tests and the example. It calls `start`, `complete`, and `resume`, and it does that at most twice.
+`risk = "write"` is a change to app state. `reply = "handler"` means your code chooses the sentence. `reply = "model"` means the JSON may include the sentence, and your own reply replaces it when you return one.
 
-`InferRequest` borrows the session buffer. Finish `complete` before the next `start` or `resume`.
+Mark one action `fallback = true`. That is the action the model should pick when nothing else fits. If parsing still fails, the person sees the text in `[fallback]`. neap leaves that action for the model to choose. It does not run the action on its own.
+
+Warnings come back with the catalog. Any error stops compilation. The full counter catalog, including the salvage table, is `catalogs/counter.toml`.
+
+## Connect your app
+
+Implement `Host`.
+
+- `complete` sends the packed prompt to your model and returns the raw string.
+- `context` adds this turn's live state as `Block`s. A block is a piece of text. When the prompt is over budget, memory goes first, then the oldest history, then blocks from the end.
+- `try_fast` handles a turn you can answer without the model. In the counter, `reset` works this way.
+- `act` performs the one action. It returns an `Effect`: the sentence to show, and any UI hints.
+- `guard` reviews a sentence that came from the model. It accepts by default. Set `guard = true` in the catalog to turn the check on.
+
+`FastCheck` values pushed onto the session run before `try_fast`. The first one that returns an effect wins.
+
+## Hold a lock across inference
+
+`start` packs the prompt and returns `Step::NeedModel`. It does not call the model. Drop your lock, run inference, then call `resume` with the string you got back. `resume` performs the action, asks for the one repair, or finishes with the fallback sentence.
+
+`run` does that pair for you, at most twice. The counter and the tests use it.
+
+The request borrows the session's prompt buffer. Finish `complete` before the next `start` or `resume`.
+
+A `write` action runs only when the first answer was already valid. If a write shows up valid only on the repair pass, the person sees the fallback sentence and `act` is left uncalled. A read or a UI action can still run after a repair.
 
 ## Bindings
 
-Swift, Kotlin, and C bindings are Unit C and are not in this tree yet.
+Swift, Kotlin, and C bindings are not in this repository yet.

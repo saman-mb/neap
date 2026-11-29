@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Oneturn</title>
+  <style>
+    :root {
+      --pine: #16382f;
+      --paper: #e7f0ea;
+      --seam: #d3e2da;
+      --punch: #be3d32;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      background: var(--paper);
+    }
+
+    .ticket {
+      width: 840px;
+      height: 400px;
+      background: var(--paper);
+      color: var(--pine);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .prefix {
+      background: var(--pine);
+      color: var(--paper);
+      padding: 58px 48px 40px;
+    }
+
+    .name {
+      margin: 0;
+      font-family: Superclarendon, "Iowan Old Style", serif;
+      font-weight: 400;
+      font-size: 78px;
+      line-height: 0.86;
+      letter-spacing: -0.03em;
+    }
+
+    .seam {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 34px;
+      padding: 0 48px;
+      background: var(--seam);
+    }
+
+    .hole {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--paper);
+      flex: 0 0 auto;
+    }
+
+    .punch {
+      width: 22px;
+      height: 22px;
+      background: var(--punch);
+    }
+
+    .slip {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      padding: 0 48px 6px;
+    }
+
+    .json {
+      margin: 0;
+      font-family: Charter, "Iowan Old Style", serif;
+      font-weight: 400;
+      font-size: 32px;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+  </style>
+</head>
+<body>
+  <article class="ticket">
+    <header class="prefix">
+      <h1 class="name">Oneturn</h1>
+    </header>
+    <div class="seam" aria-hidden="true">
+      <i class="hole"></i><i class="hole"></i><i class="hole"></i><i class="hole"></i>
+      <i class="hole"></i><i class="hole"></i><i class="hole"></i><i class="hole"></i>
+      <i class="hole"></i><i class="hole"></i><i class="hole"></i><i class="hole"></i>
+      <i class="hole"></i><i class="hole"></i><i class="hole"></i><i class="hole"></i>
+      <i class="hole punch"></i>
+    </div>
+    <div class="slip">
+      <p class="json">{"action":"increment","step":2}</p>
+    </div>
+  </article>
+</body>
+</html>
