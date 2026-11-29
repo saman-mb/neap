@@ -8,7 +8,7 @@ mod pack;
 mod salvage;
 mod session;
 
-pub use block::{Block, BudgetClass};
+pub use block::Block;
 pub use catalog::{compile, Compiled};
 pub use check::{Level, Lint};
 pub use error::Error;

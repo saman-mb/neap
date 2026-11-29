@@ -83,10 +83,18 @@ impl Compiled {
 
     pub fn cache_prefix(&self) -> String {
         let mut out = String::with_capacity(self.persona.len() + self.contract.len() + 1);
-        out.push_str(&self.persona);
-        out.push_str(&self.contract);
-        out.push('\n');
+        self.write_prefix(&mut out);
         out
+    }
+
+    /// Stable prefix: persona (already ends in `\n`) plus the contract plus `\n`.
+    /// The returned length is UTF-8 bytes, which is the KV-cache boundary.
+    pub(crate) fn write_prefix(&self, buf: &mut String) -> usize {
+        let start = buf.len();
+        buf.push_str(&self.persona);
+        buf.push_str(&self.contract);
+        buf.push('\n');
+        buf.len() - start
     }
 
     pub(crate) fn action(&self, name: &str) -> Option<&Action> {
@@ -105,26 +113,17 @@ pub fn compile(text: &str) -> Result<Compiled, Error> {
 }
 
 fn build(raw: RawCatalog) -> Result<Compiled, Error> {
-    let (errors, warnings) = lint(&raw);
+    let (actions, lints) = analyze(&raw);
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    for lint in lints {
+        match lint.level {
+            Level::Error => errors.push(lint.message),
+            Level::Warning => warnings.push(lint),
+        }
+    }
     if !errors.is_empty() {
         return Err(Error::Catalog(errors.join("; ")));
-    }
-    let mut actions = Vec::with_capacity(raw.action.len());
-    for action in &raw.action {
-        let mut fields = Vec::with_capacity(action.fields.len());
-        for field in &action.fields {
-            fields.push(Field {
-                name: field.name.clone(),
-                ty: parse_field_type(&field.ty).expect("field type was linted"),
-                required: field.required,
-            });
-        }
-        actions.push(Action {
-            name: action.name.clone(),
-            risk: parse_risk(action.risk.as_deref().unwrap_or("read")),
-            reply: parse_reply(action.reply.as_deref().unwrap_or("handler")),
-            fields,
-        });
     }
     let contract = render_contract(&actions);
     let mut persona = raw
@@ -205,70 +204,96 @@ fn render_contract(actions: &[Action]) -> String {
     format!("Actions: {body}. Return ONLY {{\"action\":\"<name>\", ...}}.")
 }
 
-fn lint(raw: &RawCatalog) -> (Vec<String>, Vec<Lint>) {
-    let mut errors = Vec::new();
+fn analyze(raw: &RawCatalog) -> (Vec<Action>, Vec<Lint>) {
+    let mut lints = Vec::new();
     if raw.action.is_empty() {
-        errors.push("at least one action is required".to_string());
+        push_error(&mut lints, "at least one action is required");
     }
     let fallbacks = raw.action.iter().filter(|action| action.fallback).count();
     if fallbacks != 1 {
-        errors.push("catalog needs one fallback action".to_string());
+        push_error(&mut lints, "catalog needs one fallback action");
     }
     let mut seen_actions = HashSet::new();
     for action in &raw.action {
         if !action.name.is_empty() && !seen_actions.insert(action.name.as_str()) {
-            errors.push(format!("duplicate action {}", action.name));
+            push_error(&mut lints, format!("duplicate action {}", action.name));
         }
     }
     let mut known_fields = HashSet::new();
+    let mut actions = Vec::with_capacity(raw.action.len());
     for action in &raw.action {
         if !valid_ident(&action.name) {
-            errors.push(format!("invalid action name {}", action.name));
+            push_error(&mut lints, format!("invalid action name {}", action.name));
         }
         if action.description.chars().count() > 80 {
-            errors.push(format!(
-                "description longer than 80 characters for {}",
-                action.name
-            ));
+            push_error(
+                &mut lints,
+                format!(
+                    "description longer than 80 characters for {}",
+                    action.name
+                ),
+            );
         }
         if action.description.is_empty() {
-            errors.push(format!("empty description for {}", action.name));
+            push_error(&mut lints, format!("empty description for {}", action.name));
         }
+        let mut fields = Vec::with_capacity(action.fields.len());
         let mut seen_fields = HashSet::new();
+        let mut fields_ok = true;
         for field in &action.fields {
             if !valid_ident(&field.name) {
-                errors.push(format!("invalid field name {}", field.name));
+                push_error(&mut lints, format!("invalid field name {}", field.name));
             }
             if !field.name.is_empty() && !seen_fields.insert(field.name.as_str()) {
-                errors.push(format!("duplicate field {}", field.name));
-            }
-            if parse_field_type(&field.ty).is_none() {
-                errors.push(format!("unknown field type {}", field.ty));
+                push_error(&mut lints, format!("duplicate field {}", field.name));
             }
             if !field.name.is_empty() {
                 known_fields.insert(field.name.clone());
             }
+            match parse_field_type(&field.ty) {
+                Some(ty) => fields.push(Field {
+                    name: field.name.clone(),
+                    ty,
+                    required: field.required,
+                }),
+                None => {
+                    push_error(&mut lints, format!("unknown field type {}", field.ty));
+                    fields_ok = false;
+                }
+            }
         }
-        let risk = action.risk.as_deref().unwrap_or("read");
-        let reply = action.reply.as_deref().unwrap_or("handler");
-        if risk == "write" && reply == "model" {
-            errors.push(format!(
-                "write actions cannot use a model reply ({})",
-                action.name
-            ));
+        let risk = parse_risk(action.risk.as_deref());
+        let reply = parse_reply(action.reply.as_deref());
+        if let (Ok(Risk::Write), Ok(ReplyKind::Model)) = (&risk, &reply) {
+            push_error(
+                &mut lints,
+                format!(
+                    "write actions cannot use a model reply ({})",
+                    action.name
+                ),
+            );
         }
-        if !matches!(risk, "read" | "write" | "ui") {
-            errors.push(format!("unknown risk {risk}"));
+        if let Err(bad) = &risk {
+            push_error(&mut lints, format!("unknown risk {bad}"));
         }
-        if !matches!(reply, "handler" | "model") {
-            errors.push(format!("unknown reply {reply}"));
+        if let Err(bad) = &reply {
+            push_error(&mut lints, format!("unknown reply {bad}"));
+        }
+        if let (Ok(risk), Ok(reply)) = (risk, reply) {
+            if fields_ok {
+                actions.push(Action {
+                    name: action.name.clone(),
+                    risk,
+                    reply,
+                    fields,
+                });
+            }
         }
     }
-    let mut warnings = Vec::new();
     if raw.action.len() > 24 {
-        errors.push("more than 24 actions".to_string());
+        push_error(&mut lints, "more than 24 actions");
     } else if raw.action.len() > 12 {
-        warnings.push(Lint {
+        lints.push(Lint {
             level: Level::Warning,
             message: "more than 12 actions".to_string(),
         });
@@ -276,15 +301,15 @@ fn lint(raw: &RawCatalog) -> (Vec<String>, Vec<Lint>) {
     if let Some(salvage) = &raw.salvage {
         for to in salvage.aliases.values() {
             if !known_fields.contains(to) {
-                errors.push(format!("alias target {to} is not a known field"));
+                push_error(&mut lints, format!("alias target {to} is not a known field"));
             }
         }
         for entry in &salvage.map {
             if !known_fields.contains(&entry.field) {
-                errors.push(format!(
-                    "salvage map field {} is not a known field",
-                    entry.field
-                ));
+                push_error(
+                    &mut lints,
+                    format!("salvage map field {} is not a known field", entry.field),
+                );
             }
         }
     }
@@ -294,7 +319,7 @@ fn lint(raw: &RawCatalog) -> (Vec<String>, Vec<Lint>) {
         .and_then(|pipeline| pipeline.preset.as_deref())
     {
         if preset != "mobile" {
-            errors.push(format!("preset must be mobile, found {preset}"));
+            push_error(&mut lints, format!("preset must be mobile, found {preset}"));
         }
     }
     let fallback_text = raw
@@ -303,9 +328,16 @@ fn lint(raw: &RawCatalog) -> (Vec<String>, Vec<Lint>) {
         .and_then(|fallback| fallback.text.as_deref())
         .unwrap_or("");
     if fallback_text.is_empty() {
-        errors.push("fallback text is missing or empty".to_string());
+        push_error(&mut lints, "fallback text is missing or empty");
     }
-    (errors, warnings)
+    (actions, lints)
+}
+
+fn push_error(lints: &mut Vec<Lint>, message: impl Into<String>) {
+    lints.push(Lint {
+        level: Level::Error,
+        message: message.into(),
+    });
 }
 
 fn valid_ident(name: &str) -> bool {
@@ -333,19 +365,22 @@ fn parse_field_type(ty: &str) -> Option<FieldType> {
     })
 }
 
-fn parse_risk(risk: &str) -> Risk {
+fn parse_risk(risk: Option<&str>) -> Result<Risk, &str> {
+    let risk = risk.unwrap_or("read");
     match risk {
-        "write" => Risk::Write,
-        "ui" => Risk::Ui,
-        _ => Risk::Read,
+        "read" => Ok(Risk::Read),
+        "write" => Ok(Risk::Write),
+        "ui" => Ok(Risk::Ui),
+        other => Err(other),
     }
 }
 
-fn parse_reply(reply: &str) -> ReplyKind {
-    if reply == "model" {
-        ReplyKind::Model
-    } else {
-        ReplyKind::Handler
+fn parse_reply(reply: Option<&str>) -> Result<ReplyKind, &str> {
+    let reply = reply.unwrap_or("handler");
+    match reply {
+        "handler" => Ok(ReplyKind::Handler),
+        "model" => Ok(ReplyKind::Model),
+        other => Err(other),
     }
 }
 

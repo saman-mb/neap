@@ -56,7 +56,6 @@ pub struct Session {
     phase: Phase,
     buf: String,
     cache_prefix_bytes: usize,
-    prompt_chars: usize,
     user_text: String,
     last_notes: Vec<&'static str>,
 }
@@ -71,7 +70,6 @@ impl Session {
             phase: Phase::Idle,
             buf: String::new(),
             cache_prefix_bytes: 0,
-            prompt_chars: 0,
             user_text: String::new(),
             last_notes: Vec::new(),
         }
@@ -95,7 +93,6 @@ impl Session {
         }
         let text = text.trim();
         if text.is_empty() {
-            self.prompt_chars = 0;
             self.cache_prefix_bytes = 0;
             self.last_notes.clear();
             return Ok(Step::Done(
@@ -138,7 +135,6 @@ impl Session {
             &mut self.buf,
         );
         self.cache_prefix_bytes = packed.cache_prefix_bytes;
-        self.prompt_chars = packed.prompt_chars;
         self.last_notes.clear();
         self.phase = Phase::Waiting { repair: false };
         Ok(Step::NeedModel {
@@ -242,7 +238,6 @@ impl Session {
         self.push_ring(Role::User, self.user_text.clone());
         self.push_ring(Role::Assistant, effect.reply.clone());
         self.compact(false);
-        self.prompt_chars = 0;
         self.cache_prefix_bytes = 0;
         self.last_notes.clear();
         self.phase = Phase::Idle;
@@ -280,49 +275,34 @@ impl Session {
         value: &Value,
         repair: bool,
     ) -> Result<Step, Error> {
-        let Some((risk, reply_mode)) = self
+        let (risk, reply_mode) = self
             .compiled
             .action(&call.name)
             .map(|action| (action.risk, action.reply))
-        else {
-            let fallback = self.compiled.fallback_text.clone();
-            return self.finish(Effect::say(fallback), "fallback");
-        };
+            .expect("validate only returns known actions");
         let fallback_text = self.compiled.fallback_text.clone();
-        let guard_on = self.compiled.guard;
         // Write actions dispatch only when the first model response parsed.
         if risk == Risk::Write && repair {
             return self.finish(Effect::say(fallback_text), "fallback");
         }
+        let guard_on = self.compiled.guard;
         let model_reply = value
             .get("reply")
             .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-            .map(ToString::to_string);
-        let act_effect = host.act(call);
-        let act_wins = !act_effect.reply.is_empty();
-        let (mut spoken, from_model) = match reply_mode {
-            ReplyKind::Handler => (act_effect.reply.clone(), false),
-            ReplyKind::Model if act_wins => (act_effect.reply.clone(), false),
-            ReplyKind::Model => match model_reply {
-                Some(text) => (text, true),
-                None => (act_effect.reply.clone(), false),
-            },
+            .filter(|text| !text.is_empty());
+        let Effect { reply: act_reply, ui } = host.act(call);
+        // Handler always speaks `act`. A non-empty `act` reply also replaces a model sentence.
+        // Guard runs only when the spoken sentence is the model's.
+        let spoken = if reply_mode == ReplyKind::Handler || !act_reply.is_empty() {
+            act_reply
+        } else {
+            match model_reply {
+                Some(text) if guard_on && !host.guard(&self.user_text, text) => fallback_text,
+                Some(text) => text.to_string(),
+                None => act_reply,
+            }
         };
-        if guard_on && from_model && !host.guard(&self.user_text, &spoken) {
-            spoken = if act_wins {
-                act_effect.reply.clone()
-            } else {
-                fallback_text
-            };
-        }
-        self.finish(
-            Effect {
-                reply: spoken,
-                ui: act_effect.ui,
-            },
-            "dispatch",
-        )
+        self.finish(Effect { reply: spoken, ui }, "dispatch")
     }
 
     fn finish(&mut self, effect: Effect, finished_at: &'static str) -> Result<Step, Error> {
@@ -330,7 +310,8 @@ impl Session {
         self.push_ring(Role::Assistant, effect.reply.clone());
         self.compact(false);
         let notes = self.last_notes.clone();
-        let prompt_chars = self.prompt_chars;
+        // The repair line is appended to `buf`, so the trace counts that buffer.
+        let prompt_chars = self.buf.chars().count();
         let cache_prefix_bytes = self.cache_prefix_bytes;
         self.phase = Phase::Idle;
         Ok(Step::Done(
@@ -592,6 +573,7 @@ fields = [{ name = "reply", type = "string", required = true }]
         assert!(!host.calls[0].repair);
         assert!(!trace.repair);
         assert_eq!(trace.finished_at, "dispatch");
+        assert_eq!(trace.prompt_chars, host.calls[0].prompt.chars().count());
     }
 
     #[test]
@@ -664,6 +646,8 @@ fields = [{ name = "reply", type = "string", required = true }]
             .prompt
             .contains("Previous output failed validation"));
         assert_eq!(host.calls[0].max_output_tokens, compiled.max_output_tokens);
+        assert_eq!(trace.prompt_chars, host.calls[1].prompt.chars().count());
+        assert!(trace.prompt_chars > host.calls[0].prompt.chars().count());
     }
 
     #[test]

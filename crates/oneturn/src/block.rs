@@ -1,27 +1,12 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BudgetClass {
-    Pinned,
-    Droppable,
-}
-
+/// One volatile context block. The packer trims these from the end under
+/// budget pressure. Nothing on a block is part of the stable prefix.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     pub text: String,
-    pub class: BudgetClass,
 }
 
 impl Block {
-    pub fn pinned(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            class: BudgetClass::Pinned,
-        }
-    }
-
-    pub fn droppable(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            class: BudgetClass::Droppable,
-        }
+    pub fn new(text: impl Into<String>) -> Self {
+        Self { text: text.into() }
     }
 }

@@ -56,7 +56,7 @@ impl Host for CounterHost {
 
     fn context(&mut self, turn: &TurnView) -> Vec<Block> {
         self.user_text = turn.user_text.to_string();
-        vec![Block::pinned(format!("Counter: {}.", self.counter))]
+        vec![Block::new(format!("Counter: {}.", self.counter))]
     }
 
     fn try_fast(&mut self, text: &str) -> Option<Effect> {

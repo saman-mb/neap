@@ -18,11 +18,7 @@ pub fn pack(
     buf: &mut String,
 ) -> Packed {
     buf.clear();
-    // Stable prefix is persona and contract only. `cache_prefix_bytes` is that UTF-8 length.
-    buf.push_str(&compiled.persona);
-    buf.push_str(&compiled.contract);
-    buf.push('\n');
-    let cache_prefix_bytes = buf.len();
+    let cache_prefix_bytes = compiled.write_prefix(buf);
 
     let mut user = clip_chars(user_text, compiled.max_user_chars);
     let mut recent: Vec<(Role, String)> = recent
@@ -177,7 +173,7 @@ fields = [{ name = "reply", type = "string", required = true }]
         );
         let packed = pack_of(
             &compiled,
-            &[Block::pinned("LIVE-CONTEXT")],
+            &[Block::new("LIVE-CONTEXT")],
             "mem-body",
             &[(Role::User, "earlier turn".to_string())],
             "hello",
@@ -257,7 +253,7 @@ fields = [{ name = "reply", type = "string", required = true }]
         let recent = vec![(Role::User, "recent-marker-keep".to_string())];
         let packed = pack_of(
             &compiled,
-            &[Block::pinned("ctx-marker")],
+            &[Block::new("ctx-marker")],
             &memory,
             &recent,
             "user-marker-keep",
@@ -288,9 +284,9 @@ fallback = true
         let packed = pack_of(
             &compiled,
             &[
-                Block::pinned("  "),
-                Block::droppable(""),
-                Block::pinned("OUTSIDE-PREFIX-BLOCK"),
+                Block::new("  "),
+                Block::new(""),
+                Block::new("OUTSIDE-PREFIX-BLOCK"),
             ],
             "",
             &[],
