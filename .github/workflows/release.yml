@@ -88,13 +88,7 @@ jobs:
             exit 1
           fi
 
-      - name: Publish to crates.io
-        if: steps.check.outputs.needed == 'true'
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish -p neap
-
-      - name: Tag and push release commit
+      - name: Commit the release bump
         if: steps.check.outputs.needed == 'true'
         run: |
           NEW="${{ steps.version.outputs.version }}"
@@ -105,4 +99,13 @@ jobs:
           # but the tag still has to mark what was published.
           git commit --allow-empty -m "chore(release): v${NEW} [skip ci]"
           git tag "v${NEW}"
-          git push origin main --tags
+
+      - name: Publish to crates.io
+        if: steps.check.outputs.needed == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish -p neap
+
+      - name: Push the release commit and tag
+        if: steps.check.outputs.needed == 'true'
+        run: git push origin main --tags
