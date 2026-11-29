@@ -287,7 +287,7 @@ impl Session {
         if !repairing {
             self.buf.push_str(&format!(
                 "\nPrevious output failed validation ({reason}). {}",
-                self.compiled.prompt_footer
+                self.compiled.repair_footer
             ));
             self.phase = Phase::Waiting { repair: true };
             return Ok(Step::NeedModel {
@@ -851,6 +851,7 @@ fields = [{ name = "reply", type = "string", required = true }]
         assert!(host.calls[1]
             .prompt
             .contains("Previous output failed validation"));
+        assert!(host.calls[1].prompt.ends_with("Return ONLY valid JSON."));
     }
 
     #[test]

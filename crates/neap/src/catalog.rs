@@ -60,6 +60,7 @@ pub struct Compiled {
     pub guard: bool,
     pub action_key: String,
     pub prompt_footer: String,
+    pub repair_footer: String,
     pub writes_after_repair: bool,
     pub repeat_user_in_recent: bool,
     pub max_dynamic_chars: usize,
@@ -157,6 +158,9 @@ fn build(raw: RawCatalog) -> Result<Compiled, Error> {
     let prompt_footer = pipeline
         .prompt_footer
         .unwrap_or_else(|| "Return ONLY valid JSON.".to_string());
+    let repair_footer = pipeline
+        .repair_footer
+        .unwrap_or_else(|| "Return ONLY valid JSON.".to_string());
     let fallback_text = raw
         .fallback
         .and_then(|fallback| fallback.text)
@@ -170,6 +174,7 @@ fn build(raw: RawCatalog) -> Result<Compiled, Error> {
         guard: pipeline.guard.unwrap_or(false),
         action_key,
         prompt_footer,
+        repair_footer,
         writes_after_repair: pipeline.writes_after_repair.unwrap_or(false),
         repeat_user_in_recent: pipeline.repeat_user_in_recent.unwrap_or(false),
         max_dynamic_chars: budget.max_dynamic_chars.unwrap_or(1400),
@@ -475,6 +480,7 @@ struct RawPipeline {
     action_key: Option<String>,
     contract: Option<String>,
     prompt_footer: Option<String>,
+    repair_footer: Option<String>,
     writes_after_repair: Option<bool>,
     repeat_user_in_recent: Option<bool>,
 }
@@ -733,6 +739,7 @@ fields = [{ name = "reply", type = "string", required = true }]
         let compiled = compile(INTENT_CATALOG).unwrap();
         assert_eq!(compiled.action_key(), "intent");
         assert_eq!(compiled.prompt_footer, "Return ONLY valid AgentTurn JSON.");
+        assert_eq!(compiled.repair_footer, "Return ONLY valid JSON.");
         assert!(compiled.writes_after_repair);
         assert!(compiled.repeat_user_in_recent);
         assert!(compiled.contract_line().contains("\"intent\""));

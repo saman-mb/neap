@@ -12,6 +12,7 @@ text = "Reply with one JSON object."
 preset = "mobile"
 action_key = "action"
 prompt_footer = "Return ONLY valid JSON."
+repair_footer = "Return ONLY valid JSON."
 guard = false
 writes_after_repair = false
 
@@ -105,7 +106,9 @@ Salvage repairs a near-miss before the one repair call. When the configured acti
 
 `contract` replaces the generated contract line. An empty string is valid: the prompt then starts with the host's context blocks, which lets an app keep its contract in a separate system message.
 
-`prompt_footer` defaults to `Return ONLY valid JSON.` and is the last line of every packed prompt and repair prompt.
+`prompt_footer` defaults to `Return ONLY valid JSON.` and is the last line of every packed prompt.
+
+`repair_footer` defaults to `Return ONLY valid JSON.` and is the last line of the one repair prompt. It exists separately so a host can keep a domain-specific normal footer while preserving an older repair instruction.
 
 `guard` defaults to `false`. When true, a model-authored sentence is passed to `Host::guard`, and a rejection uses `Host::fallback` or `[fallback].text`.
 
