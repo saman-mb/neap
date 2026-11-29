@@ -30,11 +30,23 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
         return Err("expected a JSON object".to_string());
     };
 
+    let action_key = compiled.action_key();
+    let alternate_key = if action_key == "action" {
+        "intent"
+    } else {
+        "action"
+    };
     let mut saw_alias = false;
-    if !map.contains_key("action") {
-        if let Some(Value::String(_)) = map.get("intent") {
-            if let Some(intent) = map.remove("intent") {
-                map.insert("action".to_string(), intent);
+    if !map.contains_key(action_key) {
+        let alternate_is_action = match map.get(alternate_key) {
+            Some(Value::String(value)) => {
+                alternate_key == "intent" || compiled.action(value).is_some()
+            }
+            _ => false,
+        };
+        if alternate_is_action {
+            if let Some(value) = map.remove(alternate_key) {
+                map.insert(action_key.to_string(), value);
                 saw_alias = true;
             }
         }
@@ -50,14 +62,18 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
     }
 
     let mut saw_fuzzy = false;
-    if let Some(current) = map.get("action").and_then(Value::as_str).map(str::to_string) {
+    if let Some(current) = map
+        .get(action_key)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+    {
         if compiled.action(&current).is_none() {
             let lowered = current.to_lowercase();
             if lowered != current && compiled.action(&lowered).is_some() {
-                map.insert("action".to_string(), Value::String(lowered));
+                map.insert(action_key.to_string(), Value::String(lowered));
                 saw_fuzzy = true;
             } else if let Some(best) = fuzzy::closest(&current, compiled.action_names()) {
-                map.insert("action".to_string(), Value::String(best.to_string()));
+                map.insert(action_key.to_string(), Value::String(best.to_string()));
                 saw_fuzzy = true;
             }
         }
@@ -82,7 +98,7 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
 
     let mut saw_drop = false;
     if let Some(name) = map
-        .get("action")
+        .get(action_key)
         .and_then(Value::as_str)
         .map(str::to_string)
     {
@@ -135,7 +151,9 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
                 }
             }
             let before = map.len();
-            map.retain(|key, _| key == "action" || fields.iter().any(|field| field.name == *key));
+            map.retain(|key, _| {
+                key == action_key || fields.iter().any(|field| field.name == *key)
+            });
             if map.len() != before {
                 saw_drop = true;
             }
@@ -377,5 +395,56 @@ description = "Add another"
         let salvaged = salvage(&compiled, raw).unwrap();
         assert_eq!(salvaged.notes, Vec::<&'static str>::new());
         assert_eq!(salvaged.value["action"], "addx");
+    }
+
+    const INTENT_CATALOG: &str = r#"
+[persona]
+text = "P"
+[pipeline]
+action_key = "intent"
+[fallback]
+text = "fb"
+[[action]]
+name = "edit_meal"
+description = "Edit a meal"
+fields = [
+  { name = "action", type = "string" },
+  { name = "target_food", type = "string" },
+]
+[[action]]
+name = "answer"
+description = "Speak"
+fallback = true
+fields = [{ name = "reply", type = "string" }]
+"#;
+
+    #[test]
+    fn intent_key_keeps_the_inner_action_field() {
+        let compiled = compile(INTENT_CATALOG).unwrap();
+        let raw = r#"{"intent":"edit_meal","action":"delete","target_food":"banana"}"#;
+        let salvaged = salvage(&compiled, raw).unwrap();
+        assert_eq!(salvaged.value["intent"], "edit_meal");
+        assert_eq!(salvaged.value["action"], "delete");
+        assert_eq!(salvaged.value["target_food"], "banana");
+        assert!(salvaged.notes.is_empty());
+    }
+
+    #[test]
+    fn intent_key_recovers_a_misspelled_intent() {
+        let compiled = compile(INTENT_CATALOG).unwrap();
+        let raw = r#"{"intent":"edit_mael","action":"delete"}"#;
+        let salvaged = salvage(&compiled, raw).unwrap();
+        assert_eq!(salvaged.notes, vec!["fuzzy"]);
+        assert_eq!(salvaged.value["intent"], "edit_meal");
+        assert_eq!(salvaged.value["action"], "delete");
+    }
+
+    #[test]
+    fn alternate_action_key_is_not_stolen_when_it_is_a_field_value() {
+        let compiled = compile(INTENT_CATALOG).unwrap();
+        let raw = r#"{"action":"delete","target_food":"banana"}"#;
+        let salvaged = salvage(&compiled, raw).unwrap();
+        assert!(salvaged.value.get("intent").is_none());
+        assert_eq!(salvaged.value["action"], "delete");
     }
 }
