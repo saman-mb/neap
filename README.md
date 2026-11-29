@@ -1,29 +1,27 @@
 # neap
 
-![A low wave under a quarter moon. The tide barely rises.](docs/neap.svg)
+![A pastel sea under a pale moon, with one small wave.](docs/hero.png)
 
-> a tide of minimum range occurring at the first and the third quarters of the moon.
->
-> Merriam-Webster, [*neap tide*](https://www.merriam-webster.com/dictionary/neap%20tide). Pronounced neep.
+> The moon asks once. The tide answers.
 
-neap lets a small model choose one action from a list your app already wrote. It packs a short prompt, reads one JSON object, and hands that action to your code. If the JSON is not valid, the model gets one repair, and then it stops.
+neap is a small Rust library for phones and desktops, named for the smallest tide of the month. It lets a 1.5B to 4B model pick one action from a list your app already wrote, in one packed prompt and one JSON object. A turn that needs the model costs one call. Invalid JSON earns one repair, and then the turn ends.
 
-You bring the model runtime. neap is built for a 1.5B to 4B model on a phone.
+You keep the model runtime, whether that is MLX, llama.cpp, LiteRT, or Foundation Models. neap never links any of them.
 
 ## Try the counter
 
-The counter is a small app in this repo. It has two actions, `increment` and `answer`, and it keeps one number.
+The counter is a small app in this repo with two actions, `increment` and `answer`, and one number.
 
 ```bash
 cargo run -p counter -- "add 2"
 cargo run -p counter -- reset
 ```
 
-`add 2` prints `Counter is 2.` `reset` prints `Reset.` The counter answers `reset` itself, before any model call. The example scripts the model's reply, so it needs no network and no weights.
+The first prints `Counter is 2.` The second prints `Reset.` and never touches the model, because `try_fast` answers it before anything is packed. The example scripts the model's reply from the user's text, so it needs no weights and no network.
 
-## Write down the actions
+## Declaring actions
 
-A catalog is a TOML or JSON file. `compile` accepts either. This is the counter's catalog, with the salvage table left out:
+A catalog is TOML or JSON, and `compile` takes either. This is the counter's catalog, with the pipeline and salvage sections left out:
 
 ```toml
 [persona]
@@ -47,42 +45,44 @@ fallback = true
 fields = [{ name = "reply", type = "string", required = true }]
 ```
 
-Give every action a short name, a description of 80 characters or fewer, and the fields it may carry. `compile` keeps one contract line from that list. For the counter it is:
+Every action has a short name, a description of 80 characters or fewer, and the fields it may carry. `compile` renders the list as one contract line and keeps it:
 
 ```text
 Actions: increment{step?} | answer{reply*}. Return ONLY {"action":"<name>", ...}.
 ```
 
-A question mark means the field is optional. A star means the model has to include it.
+A question mark means optional and a star means required. `risk` is `read`, `write`, or `ui`. `reply = "handler"` means your code chooses the sentence. `reply = "model"` lets the JSON carry one, and a non-empty reply from `act` replaces it. A `write` action must use a handler, and `compile` rejects a write with `reply = "model"`.
 
-`risk = "write"` is a change to app state. `reply = "handler"` means your code chooses the sentence. `reply = "model"` means the JSON may include the sentence, and your own reply replaces it when you return one.
+Exactly one action is `fallback = true`. When parsing still fails, the person sees `[fallback].text`, and that action is left for the model to choose.
 
-Mark one action `fallback = true`. That is the action the model should pick when nothing else fits. If parsing still fails, the person sees the text in `[fallback]`. neap leaves that action for the model to choose. It does not run the action on its own.
+Errors stop compilation, and warnings come back with the compiled result. The full `catalogs/counter.toml` also carries a small salvage table that renames a stray `response` field and turns `"one"` into `1` before validation.
 
-Warnings come back with the catalog. Any error stops compilation. The full counter catalog, including the salvage table, is `catalogs/counter.toml`.
+## Wiring a Host
 
-## Connect your app
+`Host` has five methods, and only `complete` touches your model. It takes the packed prompt and returns the raw string. The request carries `cache_prefix_bytes`, `max_output_tokens` (320 by default), and `stop` (`}`).
 
-Implement `Host`.
+`context` returns this turn's live state as `Block`s, which the packer may trim from the end. `try_fast` sees the user's text before packing and can answer without inference, which is how the counter resets. `act` gets the `ActionCall` and performs it, returning an `Effect` with the sentence to show and any UI hints.
 
-- `complete` sends the packed prompt to your model and returns the raw string.
-- `context` adds this turn's live state as `Block`s. A block is a piece of text. When the prompt is over budget, memory goes first, then the oldest history, then blocks from the end.
-- `try_fast` handles a turn you can answer without the model. In the counter, `reset` works this way.
-- `act` performs the one action. It returns an `Effect`: the sentence to show, and any UI hints.
-- `guard` reviews a sentence that came from the model. It accepts by default. Set `guard = true` in the catalog to turn the check on.
+`guard` sees the model's sentence before it is spoken and decides whether to keep it. It accepts by default, runs only when the catalog sets `guard = true`, and is skipped when your `act` reply has already replaced the model's.
 
-`FastCheck` values pushed onto the session run before `try_fast`. The first one that returns an effect wins.
+`FastCheck` values pushed onto the session run before `try_fast`, and the first one that returns an effect wins. A keyword table or a regex belongs there.
 
-## Hold a lock across inference
+The dynamic prompt budget is 1400 characters by default, with the persona and contract line ahead of it. When a prompt overflows, the packer drops memory first, then the oldest turns, then context blocks from the end, then shortens the user text. The persona and contract line are the stable prefix, and `cache_prefix_bytes` is its UTF-8 length, so a runtime that reuses its KV cache can skip that work on later turns.
 
-`start` packs the prompt and returns `Step::NeedModel`. It does not call the model. Drop your lock, run inference, then call `resume` with the string you got back. `resume` performs the action, asks for the one repair, or finishes with the fallback sentence.
+## Holding a lock across inference
 
-`run` does that pair for you, at most twice. The counter and the tests use it.
+`start` packs the prompt and returns `Step::NeedModel` without calling the model. That is where your lock drops: run inference outside it, then call `resume` with the raw string. `resume` performs the action, asks for the one repair, or finishes with the fallback sentence. `run` does both steps for you, with at most two model calls, and the counter uses it.
 
-The request borrows the session's prompt buffer. Finish `complete` before the next `start` or `resume`.
+The `InferRequest` borrows the session's prompt buffer, so finish `complete` before the next `start` or `resume`.
 
-A `write` action runs only when the first answer was already valid. If a write shows up valid only on the repair pass, the person sees the fallback sentence and `act` is left uncalled. A read or a UI action can still run after a repair.
+## What it refuses to do
 
-## Bindings
+A turn gets one model call and at most one repair. There is no third attempt, no tool loop, and no chain of steps.
 
-Swift, Kotlin, and C bindings are not in this repository yet.
+A `write` action runs only if the first response was already valid. If a write becomes valid only on the repair pass, the person sees the fallback sentence and `act` never runs. Reads and UI actions can still run after a repair.
+
+## Install
+
+Add `oneturn = { path = "crates/oneturn" }` to `Cargo.toml` for now, or `oneturn = "0.1"` once it is on crates.io, then `use oneturn::Session;`.
+
+MIT OR Apache-2.0. `cargo test` runs 33 tests. Swift, Kotlin, and C bindings are not in this repository yet.
