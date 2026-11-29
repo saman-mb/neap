@@ -48,6 +48,8 @@ Each action needs a `name`, a `description`, and any `fields`. The name is a low
 
 A write action cannot use `reply = "model"`. `compile` rejects it.
 
+Names are matched with case folded. A typo within one edit of a short name, or two edits of a longer one, is recovered during salvage when exactly one action is closest. If two actions are equally close, the guess is skipped and the turn takes the normal repair path.
+
 Mark exactly one action `fallback = true`. It is the action the model should choose when nothing else fits. Failed parsing shows `[fallback].text` to the person; the fallback action is not run automatically.
 
 A catalog needs at least one action. More than 12 produces a warning. More than 24 is an error.
@@ -126,4 +128,5 @@ Errors:
 
 Warnings:
 
-- more than 12 actions.
+- more than 12 actions;
+- two action names close enough that a typo could reach either.

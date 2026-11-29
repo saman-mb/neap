@@ -1,6 +1,7 @@
 use serde_json::{Map, Number, Value};
 
 use crate::catalog::{Compiled, FieldType};
+use crate::fuzzy;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Salvaged {
@@ -45,6 +46,20 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
         if let Some(value) = map.remove(from) {
             map.insert(to.clone(), value);
             saw_alias = true;
+        }
+    }
+
+    let mut saw_fuzzy = false;
+    if let Some(current) = map.get("action").and_then(Value::as_str).map(str::to_string) {
+        if compiled.action(&current).is_none() {
+            let lowered = current.to_lowercase();
+            if lowered != current && compiled.action(&lowered).is_some() {
+                map.insert("action".to_string(), Value::String(lowered));
+                saw_fuzzy = true;
+            } else if let Some(best) = fuzzy::closest(&current, compiled.action_names()) {
+                map.insert("action".to_string(), Value::String(best.to_string()));
+                saw_fuzzy = true;
+            }
         }
     }
 
@@ -136,6 +151,9 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
     }
     if saw_alias {
         notes.push("alias");
+    }
+    if saw_fuzzy {
+        notes.push("fuzzy");
     }
     if saw_coerce {
         notes.push("coerce");
@@ -319,5 +337,45 @@ mod tests {
         assert!(salvaged.value.get("noise").is_none());
         assert_eq!(salvaged.value["action"], "increment");
         assert_eq!(salvaged.value["step"], 1);
+    }
+
+    #[test]
+    fn fuzzy_action_name_is_recovered() {
+        let compiled = counter();
+        let raw = r#"{"action":"incrment","step":1}"#;
+        let salvaged = salvage(&compiled, raw).unwrap();
+        assert_eq!(salvaged.notes, vec!["fuzzy"]);
+        assert_eq!(salvaged.value["action"], "increment");
+    }
+
+    #[test]
+    fn action_name_case_is_canonicalized() {
+        let compiled = counter();
+        let raw = r#"{"action":"Increment","step":1}"#;
+        let salvaged = salvage(&compiled, raw).unwrap();
+        assert_eq!(salvaged.notes, vec!["fuzzy"]);
+        assert_eq!(salvaged.value["action"], "increment");
+    }
+
+    #[test]
+    fn ambiguous_action_name_is_not_guessed() {
+        let text = r#"
+[persona]
+text = "P"
+[fallback]
+text = "fb"
+[[action]]
+name = "adds"
+description = "Add one"
+fallback = true
+[[action]]
+name = "addy"
+description = "Add another"
+"#;
+        let compiled = compile(text).unwrap();
+        let raw = r#"{"action":"addx"}"#;
+        let salvaged = salvage(&compiled, raw).unwrap();
+        assert_eq!(salvaged.notes, Vec::<&'static str>::new());
+        assert_eq!(salvaged.value["action"], "addx");
     }
 }

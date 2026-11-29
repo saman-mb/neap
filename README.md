@@ -116,6 +116,8 @@ Actions: ack. Return ONLY {"action":"<name>", ...}.
 
 `risk` is `read`, `write`, or `ui`. `reply = "handler"` means your code chooses the sentence. `reply = "model"` lets the JSON carry one. Mark exactly one action `fallback = true`. The person sees `[fallback].text` when parsing fails twice.
 
+A misspelled action name is matched to the closest declared name when one is clearly closest, so `incrment` still reaches `increment`. `compile` warns when two action names are close enough for that match to be ambiguous.
+
 The [catalog reference](docs/catalog.md) lists every key and every lint.
 
 ## The Host

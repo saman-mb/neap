@@ -2,6 +2,7 @@ mod block;
 mod catalog;
 mod check;
 mod error;
+mod fuzzy;
 mod host;
 mod memory;
 mod pack;

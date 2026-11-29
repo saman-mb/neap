@@ -45,7 +45,7 @@ When the prompt is over budget, the packer drops memory, then the oldest recent 
 
 ## Validation, repair, fallback
 
-Salvage runs before validation. It strips a fence, slices to the outermost braces, renames `intent` and any declared alias to `action`, applies value maps, coerces field types, and drops unknown keys once the action is known. `salvage()` is public if you want it on its own.
+Salvage runs before validation. It strips a fence, slices to the outermost braces, renames `intent` and any declared alias to `action`, folds the case of an action name, matches a misspelled action name to the single closest declared name, applies value maps, coerces field types, and drops unknown keys once the action is known. `salvage()` is public if you want it on its own.
 
 Validation checks the action name, required fields, nulls, and JSON types. An integer must be whole. The action's fields become `ActionCall.args`, with `action` removed.
 

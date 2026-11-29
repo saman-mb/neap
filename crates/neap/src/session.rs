@@ -505,6 +505,18 @@ fields = [{ name = "reply", type = "string", required = true }]
 "#;
 
     #[test]
+    fn fuzzy_action_name_dispatches() {
+        let (mut session, _) = counter_session();
+        let mut host = Script::default();
+        host.outputs
+            .push_back(r#"{"action":"incrment","step":2}"#.to_string());
+        let (effect, trace) = session.run(&mut host, "add 2").unwrap();
+        assert_eq!(trace.finished_at, "dispatch");
+        assert_eq!(host.acts, vec!["increment"]);
+        assert_eq!(effect.reply, "acted");
+    }
+
+    #[test]
     fn empty_input_does_not_call_host() {
         let (mut session, _) = counter_session();
         let mut host = Script::default();

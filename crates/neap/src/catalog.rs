@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use crate::check::{Level, Lint};
 use crate::error::Error;
+use crate::fuzzy;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Risk {
@@ -286,6 +287,16 @@ fn analyze(raw: &RawCatalog) -> (Vec<Action>, Vec<Lint>) {
                     risk,
                     reply,
                     fields,
+                });
+            }
+        }
+    }
+    for (index, left) in actions.iter().enumerate() {
+        for right in actions.iter().skip(index + 1) {
+            if left.name != right.name && fuzzy::close(&left.name, &right.name) {
+                lints.push(Lint {
+                    level: Level::Warning,
+                    message: format!("close action names: {} / {}", left.name, right.name),
                 });
             }
         }
@@ -583,6 +594,28 @@ fields = [{ name = "reply", type = "string", required = true }]
 "#;
         let err = compile(text).unwrap_err();
         assert!(err.to_string().contains("write actions"));
+    }
+
+    #[test]
+    fn warns_on_close_action_names() {
+        let text = r#"
+[persona]
+text = "P"
+[fallback]
+text = "fb"
+[[action]]
+name = "increment"
+description = "Add to the counter"
+fallback = true
+[[action]]
+name = "incremnt"
+description = "Add to the counter again"
+"#;
+        let compiled = compile(text).unwrap();
+        assert!(compiled
+            .warnings
+            .iter()
+            .any(|lint| lint.message.contains("close action names")));
     }
 
     #[test]
