@@ -1,5 +1,9 @@
 [package]
 name = "neap"
+description = "Put a small local model to work when memory, battery, or budget are tight."
+repository = "https://github.com/saman-mb/neap"
+keywords = ["llm", "local", "on-device", "agent"]
+categories = ["text-processing"]
 edition.workspace = true
 license.workspace = true
 version.workspace = true
