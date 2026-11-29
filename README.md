@@ -2,11 +2,13 @@
 
 > The moon asks once. The tide answers.
 
-**neap is a Rust library** for running one action from a small on-device model. Your app declares the actions it allows in a short TOML or JSON catalog. A 1.5B to 4B model reads one packed prompt and returns one JSON object naming an action. neap validates that object, hands it to your code, and stops.
+**neap is a Rust library** for letting an app that is short on memory, battery, or budget put a small local model to work. The model is whatever fits the device — a phone, a low-power laptop — the parameter count is not the point; the useful work is. Your app declares the actions it allows in a short TOML or JSON catalog. The model reads one packed prompt and returns one JSON object naming an action. neap validates that object, hands it to your code, and stops.
+
+Small models are cheap, private, and offline, but on their own they are not dependable: they emit broken JSON, invent actions, and drift off task. neap holds one to a hard contract. That contract is what makes a small model safe to wire into a real app.
 
 - One model call per turn, and at most one repair.
 - No async runtime, no model runtime, and no network in the crate.
-- Runs on macOS, Windows, Linux, iOS, and Android.
+- Written in pure Rust with no runtime baggage, so one core compiles to native code and runs practically anywhere: a mobile app on iOS or Android, a desktop app on a low-power macOS, Windows, or Linux machine.
 
 ## Install
 
@@ -22,60 +24,116 @@ Once it is published, the same line becomes `neap = "0.1"`.
 
 ## Use it
 
-A catalog names the actions and their fields:
+Integration is three pieces: a catalog file that declares what the user can ask for, a `Host` implementation that connects neap to your model and your app state, and one call to `Session::run` wherever your app receives a user message.
+
+### 1. Declare the actions
+
+Write a catalog next to your app's code. Each action names one thing the user can ask for, describes it for the model, and lists the fields your code receives:
 
 ```toml
-[persona]
-text = "Reply with one JSON object."
-
-[fallback]
-text = "I didn't catch that."
+[[action]]
+name = "increment"
+description = "Add to the counter"
+risk = "write"
+reply = "handler"
+fields = [{ name = "step", type = "integer" }]
 
 [[action]]
-name = "ack"
-description = "Acknowledge the message"
-reply = "handler"
+name = "answer"
+description = "Speak when no other action fits"
+reply = "model"
 fallback = true
+fields = [{ name = "reply", type = "string", required = true }]
 ```
 
-Implement `Host` and run one turn:
+The model chooses from these names and descriptions; your `act` code receives the validated fields. `risk = "write"` marks the unsafe-to-guess kind: a write runs only when the model's first reply was already valid. Mark exactly one action `fallback = true` — its sentence is what the person hears when parsing fails twice. The [catalog reference](docs/catalog.md) lists every key.
+
+### 2. Implement `Host` on your app's state
+
+`Host` is the seam between neap and everything your app already has:
+
+```rust
+use neap::{ActionCall, Block, Effect, Host, InferRequest, TurnView};
+
+struct App {
+    counter: i64,
+}
+
+impl Host for App {
+    // Your model. neap hands you the packed prompt; send it to the runtime
+    // you already use — llama.cpp, MLX, LiteRT, Foundation Models — and
+    // return the raw reply text.
+    fn complete(&mut self, request: &InferRequest) -> String {
+        my_model.generate(&request.prompt)
+    }
+
+    // Live state for this turn's prompt, as plain text blocks.
+    fn context(&mut self, turn: &TurnView) -> Vec<Block> {
+        vec![Block::new(format!("Counter: {}.", self.counter))]
+    }
+
+    // Answer without the model when you can. Return None to use the model.
+    fn try_fast(&mut self, text: &str) -> Option<Effect> {
+        if text.trim() == "reset" {
+            self.counter = 0;
+            Some(Effect::say("Reset."))
+        } else {
+            None
+        }
+    }
+
+    // The model's choice, validated against the catalog. `call.name` is a
+    // declared action; `call.args` are the fields, already typed. Run it,
+    // return the reply.
+    fn act(&mut self, call: &ActionCall) -> Effect {
+        match call.name.as_str() {
+            "increment" => {
+                let step = call.args.get("step").and_then(|v| v.as_i64()).unwrap_or(1);
+                self.counter += step;
+                Effect::say(format!("Counter at {}.", self.counter))
+            }
+            _ => Effect::say("Done."),
+        }
+    }
+}
+```
+
+### 3. Run a turn when a message arrives
+
+Compile the catalog once at startup and keep the session for the conversation:
 
 ```rust
 use std::sync::Arc;
-use neap::{compile, ActionCall, Block, Effect, Host, InferRequest, Session, TurnView};
-
-struct App;
-
-impl Host for App {
-    fn complete(&mut self, request: &InferRequest) -> String {
-        // Send request.prompt to your runtime and return its raw text.
-        r#"{"action":"ack"}"#.to_string()
-    }
-    fn context(&mut self, _: &TurnView) -> Vec<Block> { Vec::new() }
-    fn try_fast(&mut self, _: &str) -> Option<Effect> { None }
-    fn act(&mut self, _: &ActionCall) -> Effect {
-        Effect::say("acknowledged")
-    }
-}
+use neap::{compile, Session};
 
 fn main() -> Result<(), neap::Error> {
-    let compiled = Arc::new(compile(include_str!("catalog.toml"))?);
+    let compiled = Arc::new(compile(include_str!("counter.toml"))?);
     let mut session = Session::new(compiled);
-    let (effect, trace) = session.run(&mut App, "say hello")?;
-    println!("{} ({})", effect.reply, trace.finished_at);
+    let mut app = App { counter: 0 };
+
+    // Call this wherever your app receives a message from the person.
+    let (effect, _trace) = session.run(&mut app, "add 2")?;
+
+    println!("{}", effect.reply); // your UI shows the reply
     Ok(())
 }
 ```
 
-The full, runnable version is `crates/neap/examples/minimal.rs`. It scripts the model's reply, so it needs no weights:
+That is the whole integration. One turn: neap packs the prompt from the catalog, your context, and the recent conversation, asks the model once, validates the returned JSON against your actions, calls `act` with clean fields, and hands you the sentence on `Effect.reply`. Two bad replies end in the fallback sentence — never a hang, never a surprise write.
+
+You can run both halves today without weights, the model's reply scripted:
 
 ```bash
 cargo run -p neap --example minimal
+cargo run -p counter -- "add 2"
+cargo run -p counter -- reset
 ```
 
-Replace the scripted string with a call to MLX, llama.cpp, LiteRT, or Foundation Models, and the rest stays the same.
+The counter is a complete working integration: it reads `catalogs/counter.toml`, keeps state across calls, and answers like the code above. Swap `my_model.generate` for your real runtime and everything else stays the same.
 
 ## Platforms
+
+neap is pure Rust, so the same core compiles to native code wherever the app runs — a phone short on memory, a laptop short on battery. What changes per platform is only who owns the model.
 
 | App | Where neap runs | Model runtime | Today |
 | --- | --- | --- | --- |
@@ -130,7 +188,7 @@ Only `complete` touches your model. It gets the packed prompt and returns the ra
 
 ## What it refuses
 
-A turn gets one model call and at most one repair. There is no third attempt, no tool loop, and no chain of steps.
+The refusal list is the point: it is what makes a small model safe to wire into a real app. A turn gets one model call and at most one repair. There is no third attempt, no tool loop, and no chain of steps.
 
 A `write` action runs only when the first response was already valid. If a write becomes valid only on the repair pass, the person sees the fallback sentence and `act` is not called. Reads and UI actions can still run after a repair.
 

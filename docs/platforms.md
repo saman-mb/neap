@@ -1,6 +1,6 @@
 # Using neap on each platform
 
-neap is a Rust library. The session and host code is the same everywhere. What changes is who owns the model and how the Rust core is packaged for the app.
+neap is pure Rust with no runtime baggage, so the one core compiles to native code for practically any target a low-resource app runs on: a phone, a laptop on battery, a desktop. The session and host code is the same everywhere. What changes is who owns the model and how the Rust core is packaged for the app.
 
 | App | Status |
 | --- | --- |
@@ -11,6 +11,27 @@ neap is a Rust library. The session and host code is the same everywhere. What c
 The bindings mean a small FFI crate that exports `compile`, `Session::run`, `Session::start`, and `Session::resume`, plus callback hooks for the five `Host` methods. That crate is not in this repository yet. The Rust it wraps is unchanged.
 
 ## macOS, Windows, and Linux
+
+![The user's text reaches the app's own code, which calls neap directly with run. neap packs the prompt and asks the model runtime, llama.cpp or MLX linked into the same binary, for one completion through Host::complete. The raw string comes back, resume validates it with one repair allowed, and dispatch hands the action to Host::act, which changes app state and returns the reply the person hears. Everything links into one binary; there is no FFI boundary.](../assets/integration-desktop.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+flowchart LR
+  app["app code: UI + state, implements Host"]
+  neap["neap: Compiled + Session"]
+  model["model runtime: llama.cpp or MLX, in Rust"]
+  person(("the person"))
+  person -- "text" --> app
+  app -- "run(text)" --> neap
+  neap -- "complete: the packed prompt" --> model
+  model -- "raw string" --> neap
+  neap -- "act: ActionCall" --> app
+  app -- "Effect: reply" --> person
+```
+
+</details>
 
 Add the crate to the app's `Cargo.toml` and call `Session::run` from the code that handles a user message.
 
@@ -40,6 +61,29 @@ The model runtime is yours. On macOS, MLX is available through its Swift package
 
 ## iOS
 
+![The user's text reaches the SwiftUI app, which calls run through the Swift bindings and the XCFramework. On the Rust side, neap packs the prompt and calls Host::complete back across the boundary, which drives MLX or Foundation Models in Swift. The raw string returns through resume, is validated with one repair allowed, and dispatch hands the action to Host::act in the app, which returns the reply the person hears. Swift owns the model; neap never sees the runtime.](../assets/integration-ios.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+flowchart LR
+  subgraph swift["Swift owns the model"]
+    app["SwiftUI app: state + UI"]
+    model["MLX or Foundation Models"]
+  end
+  person(("the person"))
+  person -- "text" --> app
+  app -- "run(text)" --> ffi["Swift bindings + XCFramework: the next piece"]
+  ffi -- "FFI call" --> neap["neap: Compiled + Session + Host callbacks"]
+  neap -- "complete: the packed prompt" --> model
+  model -- "raw string" --> neap
+  neap -- "act: ActionCall" --> app
+  app -- "Effect: reply" --> person
+```
+
+</details>
+
 The crate compiles for the iOS targets today:
 
 ```bash
@@ -60,6 +104,29 @@ Once that wrapper exists, the integration is:
 Swift owns the model because MLX and Foundation Models are Swift frameworks. neap never sees the runtime.
 
 ## Android
+
+![The user's text reaches the Compose app, which calls run through the JNI or UniFFI bindings packed in the APK. On the Rust side, neap packs the prompt and calls Host::complete back across the boundary, which drives LiteRT in Kotlin. The raw string returns through resume, is validated with one repair allowed, and dispatch hands the action to Host::act in the app, which returns the reply the person hears. Kotlin owns the model; neap never sees the runtime.](../assets/integration-android.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+flowchart LR
+  subgraph kotlin["Kotlin owns the model"]
+    app["Compose app: state + UI"]
+    model["LiteRT, in Kotlin"]
+  end
+  person(("the person"))
+  person -- "text" --> app
+  app -- "run(text)" --> ffi["JNI or UniFFI bindings: the next piece"]
+  ffi -- "FFI call" --> neap["neap: Compiled + Session + Host callbacks"]
+  neap -- "complete: the packed prompt" --> model
+  model -- "raw string" --> neap
+  neap -- "act: ActionCall" --> app
+  app -- "Effect: reply" --> person
+```
+
+</details>
 
 The crate compiles for the Android targets today:
 

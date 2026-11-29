@@ -1,5 +1,7 @@
 # Architecture
 
+neap is built for apps that are short on memory, battery, or budget but still want a small local model to do useful work. Everything in the design follows from that: one call, one repair, fixed budgets, no async runtime, no model runtime. This page follows one turn through the loop.
+
 neap is two long-lived objects and one trait. `Compiled` is a catalog checked once. `Session` holds one turn at a time. `Host` is your app: it owns the model and performs the action.
 
 ![A catalog compiles once. A turn starts, can answer from a fast check, or packs a prompt and waits for the host's model call. Resume salvages and validates the answer, then dispatches the action to the host. Invalid answers get one repair, then the fallback text.](../assets/architecture.svg)
@@ -37,7 +39,7 @@ impl Host for App {
 
 The order is fixed: stable prefix, folded memory, context blocks, recent turns, the user line, and the instruction footer. The stable prefix is the part a runtime can keep in its KV cache.
 
-The defaults are 1400 dynamic characters, 4 recent turns, 180 characters per turn, 400 characters for the user line, 320 output tokens, and compaction after 12 excess turns into a 320-character note.
+The defaults are 1400 dynamic characters, 4 recent turns, 180 characters per turn, 400 characters for the user line, 320 output tokens, and compaction after 12 excess turns into a 320-character note. The budgets are small on purpose: the app shares the device's memory with the model, so it cannot afford a long prompt or a long decode.
 
 When the prompt is over budget, the packer drops memory, then the oldest recent turn, then context blocks from the end, then shortens the user text. The ring holds at most 32 turns; older user lines fold into memory.
 

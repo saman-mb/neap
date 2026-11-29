@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 520" width="1120" height="520" role="img" aria-labelledby="title desc">
+  <title id="title">neap inside an iOS app</title>
+  <desc id="desc">The user's text reaches the SwiftUI app, which calls run through the Swift bindings and the XCFramework. On the Rust side, neap packs the prompt and calls Host::complete back across the boundary, which drives MLX or Foundation Models in Swift. The raw string returns through resume, is validated with one repair allowed, and dispatch hands the action to Host::act in the app, which returns the reply the person hears. Swift owns the model; neap never sees the runtime.</desc>
+
+  <style>
+    .paper { fill: #efe6d4; }
+    .box { fill: #f8f1e3; stroke: #2b2520; stroke-width: 1.6; }
+    .host { fill: #e9dcc7; stroke: #2b2520; stroke-width: 1.6; stroke-dasharray: 5 3; }
+    .done { fill: #2b2520; stroke: #2b2520; stroke-width: 1.6; }
+    .pill { fill: #f8f1e3; stroke: #2b2520; stroke-width: 1.4; stroke-dasharray: 4 4; }
+    .title { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-size: 20px; fill: #2b2520; text-anchor: middle; }
+    .title-l { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-size: 19px; fill: #f6efe1; text-anchor: middle; }
+    .sub { font-family: "SF Mono", "Menlo", monospace; font-size: 11.5px; fill: #7a6e5c; text-anchor: middle; }
+    .sub-l { font-family: "SF Mono", "Menlo", monospace; font-size: 11.5px; fill: #d9cdb8; text-anchor: middle; }
+    .band { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-style: italic; font-size: 16px; fill: #7a6e5c; }
+    .edge { fill: none; stroke: #2b2520; stroke-width: 1.5; }
+    .dash { fill: none; stroke: #2b2520; stroke-width: 1.3; stroke-dasharray: 5 5; }
+    .accent { fill: none; stroke: #a4513c; stroke-width: 1.5; }
+    .label { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-style: italic; font-size: 13px; fill: #7a6e5c; text-anchor: middle; }
+    .label-a { font-family: "Iowan Old Style", "Baskerville", Georgia, serif; font-style: italic; font-size: 13px; fill: #a4513c; text-anchor: middle; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#2b2520"/>
+    </marker>
+    <marker id="arrow-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#a4513c"/>
+    </marker>
+  </defs>
+
+  <rect class="paper" x="0" y="0" width="1120" height="520"/>
+
+  <text class="band" x="60" y="44">One turn across the FFI boundary</text>
+
+  <!-- row 1 : the call -->
+  <rect class="box" x="60" y="88" width="160" height="64" rx="7"/>
+  <text class="title" x="140" y="116">user text</text>
+  <text class="sub" x="140" y="136">String</text>
+
+  <line class="edge" x1="220" y1="120" x2="272" y2="120" marker-end="url(#arrow)"/>
+
+  <rect class="host" x="280" y="88" width="200" height="64" rx="7"/>
+  <text class="title" x="380" y="116">SwiftUI app</text>
+  <text class="sub" x="380" y="136">state + UI</text>
+
+  <line class="edge" x1="480" y1="120" x2="532" y2="120" marker-end="url(#arrow)"/>
+  <text class="label" x="506" y="112" style="font-size:12px">run(text)</text>
+
+  <rect class="host" x="540" y="88" width="240" height="64" rx="7"/>
+  <text class="title" x="660" y="116">Swift bindings</text>
+  <text class="sub" x="660" y="136">XCFramework</text>
+  <text class="label-a" x="660" y="170" style="font-size:12.5px">the next piece, not in this repo yet</text>
+
+  <line class="accent" x1="780" y1="120" x2="832" y2="120" marker-end="url(#arrow-a)"/>
+  <text class="label-a" x="806" y="112" style="font-size:12px">FFI call</text>
+
+  <rect class="box" x="840" y="88" width="220" height="64" rx="7"/>
+  <text class="title" x="950" y="116">neap core</text>
+  <text class="sub" x="950" y="136">Compiled + Session</text>
+
+  <line class="edge" x1="950" y1="152" x2="950" y2="232" marker-end="url(#arrow)"/>
+
+  <!-- row 2 : the answer -->
+  <text class="band" x="60" y="216">One turn</text>
+
+  <rect class="host" x="840" y="240" width="220" height="64" rx="7"/>
+  <text class="title" x="950" y="268">complete</text>
+  <text class="sub" x="950" y="288">Host::complete, in Swift</text>
+
+  <line class="edge" x1="840" y1="272" x2="788" y2="272" marker-end="url(#arrow)"/>
+  <text class="label" x="814" y="264" style="font-size:12px">the packed prompt</text>
+
+  <rect class="host" x="520" y="240" width="260" height="64" rx="7"/>
+  <text class="title" x="650" y="268">model</text>
+  <text class="sub" x="650" y="288">MLX or Foundation Models</text>
+
+  <line class="edge" x1="520" y1="272" x2="468" y2="272" marker-end="url(#arrow)"/>
+  <text class="label" x="494" y="264" style="font-size:12px">raw text</text>
+
+  <rect class="host" x="280" y="240" width="180" height="64" rx="7"/>
+  <text class="title" x="370" y="268">raw string</text>
+  <text class="sub" x="370" y="288">String</text>
+
+  <line class="edge" x1="280" y1="272" x2="228" y2="272" marker-end="url(#arrow)"/>
+  <text class="label" x="254" y="264" style="font-size:12px">resume</text>
+
+  <rect class="box" x="60" y="240" width="160" height="64" rx="7"/>
+  <text class="title" x="140" y="268">resume</text>
+  <text class="sub" x="140" y="288">salvage + validate</text>
+
+  <line class="edge" x1="140" y1="304" x2="140" y2="384" marker-end="url(#arrow)"/>
+
+  <!-- row 3 : the reply -->
+  <rect class="host" x="60" y="392" width="160" height="64" rx="7"/>
+  <text class="title" x="140" y="420">act</text>
+  <text class="sub" x="140" y="440">Host::act</text>
+
+  <line class="edge" x1="220" y1="424" x2="268" y2="424" marker-end="url(#arrow)"/>
+
+  <rect class="done" x="276" y="392" width="180" height="64" rx="7"/>
+  <text class="title-l" x="366" y="420">Effect</text>
+  <text class="sub-l" x="366" y="440">reply + ui</text>
+
+  <line class="edge" x1="456" y1="424" x2="504" y2="424" marker-end="url(#arrow)"/>
+
+  <rect class="pill" x="512" y="401" width="300" height="46" rx="23"/>
+  <text class="label" x="662" y="429" style="font-style:normal">reply in the app</text>
+
+  <text class="label" x="560" y="482">Swift owns the model. neap never sees the runtime.</text>
+</svg>
