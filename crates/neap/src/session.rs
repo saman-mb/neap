@@ -1028,8 +1028,8 @@ action_key = "intent"
 [fallback]
 text = "fb"
 [[action]]
-name = "edit_meal"
-description = "Edit a meal"
+name = "update_item"
+description = "Edit an item"
 fields = [{ name = "action", type = "string" }]
 [[action]]
 name = "answer"
@@ -1041,8 +1041,8 @@ fields = [{ name = "reply", type = "string", required = true }]
         let (mut session, _) = open(text);
         let mut host = Script::default();
         host.outputs
-            .push_back(r#"{"intent":"edit_meal","action":"delete"}"#.to_string());
+            .push_back(r#"{"intent":"update_item","action":"delete"}"#.to_string());
         session.run(&mut host, "remove the banana").unwrap();
-        assert_eq!(host.acts, vec!["edit_meal"]);
+        assert_eq!(host.acts, vec!["update_item"]);
     }
 }

@@ -718,14 +718,14 @@ fallback = true
 text = "Sys"
 [pipeline]
 action_key = "intent"
-prompt_footer = "Return ONLY valid AgentTurn JSON."
+prompt_footer = "Return ONLY valid result JSON."
 writes_after_repair = true
 repeat_user_in_recent = true
 [fallback]
 text = "fb"
 [[action]]
-name = "edit_meal"
-description = "Edit a meal"
+name = "update_item"
+description = "Edit an item"
 fields = [{ name = "action", type = "string" }]
 [[action]]
 name = "answer"
@@ -738,12 +738,12 @@ fields = [{ name = "reply", type = "string", required = true }]
     fn action_key_and_pipeline_options_are_compiled() {
         let compiled = compile(INTENT_CATALOG).unwrap();
         assert_eq!(compiled.action_key(), "intent");
-        assert_eq!(compiled.prompt_footer, "Return ONLY valid AgentTurn JSON.");
+        assert_eq!(compiled.prompt_footer, "Return ONLY valid result JSON.");
         assert_eq!(compiled.repair_footer, "Return ONLY valid JSON.");
         assert!(compiled.writes_after_repair);
         assert!(compiled.repeat_user_in_recent);
         assert!(compiled.contract_line().contains("\"intent\""));
-        assert!(compiled.contract_line().contains("edit_meal{action?}"));
+        assert!(compiled.contract_line().contains("update_item{action?}"));
     }
 
     #[test]
@@ -773,15 +773,15 @@ text = "P"
 [fallback]
 text = "fb"
 [[action]]
-name = "set_onboarding_goal"
-description = "Set the onboarding goal"
-fields = [{ name = "include_exercise_calories", type = "bool" }]
+name = "set_initial_goal"
+description = "Set the initial goal"
+fields = [{ name = "include_optional_activity", type = "bool" }]
 [[action]]
 name = "answer"
 description = "Speak"
 fallback = true
 "#;
         let compiled = compile(text).unwrap();
-        assert!(compiled.action_names().contains(&"set_onboarding_goal"));
+        assert!(compiled.action_names().contains(&"set_initial_goal"));
     }
 }

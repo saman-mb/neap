@@ -316,7 +316,7 @@ text = "P"
 max_memory_chars = 12
 
 [pipeline]
-prompt_footer = "Return ONLY valid AgentTurn JSON."
+prompt_footer = "Return ONLY valid result JSON."
 
 [fallback]
 text = "fb"
@@ -332,7 +332,7 @@ fallback = true
         assert!(packed.prompt.contains("PriorMemory: 0123456789A…\n"));
         assert!(packed
             .prompt
-            .ends_with("User: hi\nReturn ONLY valid AgentTurn JSON."));
+            .ends_with("User: hi\nReturn ONLY valid result JSON."));
     }
 
     #[test]

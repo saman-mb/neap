@@ -405,11 +405,11 @@ action_key = "intent"
 [fallback]
 text = "fb"
 [[action]]
-name = "edit_meal"
-description = "Edit a meal"
+name = "update_item"
+description = "Edit an item"
 fields = [
   { name = "action", type = "string" },
-  { name = "target_food", type = "string" },
+  { name = "label", type = "string" },
 ]
 [[action]]
 name = "answer"
@@ -421,28 +421,28 @@ fields = [{ name = "reply", type = "string" }]
     #[test]
     fn intent_key_keeps_the_inner_action_field() {
         let compiled = compile(INTENT_CATALOG).unwrap();
-        let raw = r#"{"intent":"edit_meal","action":"delete","target_food":"banana"}"#;
+        let raw = r#"{"intent":"update_item","action":"delete","label":"old"}"#;
         let salvaged = salvage(&compiled, raw).unwrap();
-        assert_eq!(salvaged.value["intent"], "edit_meal");
+        assert_eq!(salvaged.value["intent"], "update_item");
         assert_eq!(salvaged.value["action"], "delete");
-        assert_eq!(salvaged.value["target_food"], "banana");
+        assert_eq!(salvaged.value["label"], "old");
         assert!(salvaged.notes.is_empty());
     }
 
     #[test]
     fn intent_key_recovers_a_misspelled_intent() {
         let compiled = compile(INTENT_CATALOG).unwrap();
-        let raw = r#"{"intent":"edit_mael","action":"delete"}"#;
+        let raw = r#"{"intent":"update_iten","action":"delete"}"#;
         let salvaged = salvage(&compiled, raw).unwrap();
         assert_eq!(salvaged.notes, vec!["fuzzy"]);
-        assert_eq!(salvaged.value["intent"], "edit_meal");
+        assert_eq!(salvaged.value["intent"], "update_item");
         assert_eq!(salvaged.value["action"], "delete");
     }
 
     #[test]
     fn alternate_action_key_is_not_stolen_when_it_is_a_field_value() {
         let compiled = compile(INTENT_CATALOG).unwrap();
-        let raw = r#"{"action":"delete","target_food":"banana"}"#;
+        let raw = r#"{"action":"delete","label":"old"}"#;
         let salvaged = salvage(&compiled, raw).unwrap();
         assert!(salvaged.value.get("intent").is_none());
         assert_eq!(salvaged.value["action"], "delete");
