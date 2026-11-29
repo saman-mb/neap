@@ -9,7 +9,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
 
     steps:
       - name: Checkout
@@ -17,47 +16,91 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check if release is necessary
-        id: check
-        run: |
-          LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          if [ "$LATEST_TAG" = "$(git rev-parse --short HEAD)" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Latest tag matches HEAD — no new changes since last release."
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-            echo "Changes detected since last tag."
-          fi
-
-      - name: Skip if no changes
-        if: ${{ steps.check.outputs.skip == 'true' }}
-        run: echo "Nothing to release."
-        continue-on-error: true
-
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
 
-      - name: Install cargo-release
-        run: cargo install cargo-release
-
-      - name: Determine bump level
-        id: bump
+      - name: Check whether a release is needed
+        id: check
         run: |
-          BUMP=$(git log -1 --format='%B' | head -1 | grep -oP '\[bump:\K[^]]+' || echo "patch")
-          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+          LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          if [ -z "$LATEST_TAG" ]; then
+            # No tag yet: publish the current version as the first release.
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Untagged repo — first release."
+          elif [ "$(git rev-list --count "${LATEST_TAG}..HEAD")" -eq 0 ]; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing on main since ${LATEST_TAG} — no release."
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Commits since ${LATEST_TAG} — releasing."
+          fi
 
-      - name: Run tests
-        run: cargo test --workspace --no-test-threads
+      - name: Compute next version
+        id: version
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          CURRENT=$(grep -m1 '^version' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          if [ -z "$LATEST_TAG" ]; then
+            NEW="$CURRENT"
+          else
+            LEVEL=patch
+            LOG=$(git log --format='%B' "${LATEST_TAG}..HEAD")
+            if echo "$LOG" | grep -qE '\[bump:major\]'; then LEVEL=major
+            elif echo "$LOG" | grep -qE '\[bump:minor\]'; then LEVEL=minor
+            fi
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+            case "$LEVEL" in
+              major) NEW="$((MAJOR+1)).0.0" ;;
+              minor) NEW="${MAJOR}.$((MINOR+1)).0" ;;
+              patch) NEW="${MAJOR}.${MINOR}.$((PATCH+1))" ;;
+            esac
+          fi
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+          echo "Releasing $NEW (current: $CURRENT)."
 
-      - name: Run clippy
+      - name: Bump version
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          NEW="${{ steps.version.outputs.version }}"
+          sed -i.bak "s/^version = \".*\"/version = \"${NEW}\"/" Cargo.toml
+          rm Cargo.toml.bak
+
+      - name: Gate — tests
+        if: steps.check.outputs.needed == 'true'
+        run: cargo test --workspace
+
+      - name: Gate — clippy
+        if: steps.check.outputs.needed == 'true'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Release to crates.io
+      - name: Check crates.io token is configured
+        if: steps.check.outputs.needed == 'true'
         env:
-          CARGO_TERM_COLOR: always
-        run: cargo release --release --bump ${{ steps.bump.outputs.bump }} --no-build
+          TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "CARGO_REGISTRY_TOKEN secret is not set."
+            echo "Create a token at https://crates.io/settings/tokens and run:"
+            echo "  gh secret set CARGO_REGISTRY_TOKEN -R saman-mb/neap"
+            exit 1
+          fi
 
-      - name: Push tag
-        run: git push origin ${{ steps.bump.outputs.bump }} --tags
+      - name: Publish to crates.io
+        if: steps.check.outputs.needed == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish -p neap
+
+      - name: Tag and push release commit
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          NEW="${{ steps.version.outputs.version }}"
+          git config user.name "release-bot"
+          git config user.email "release-bot@users.noreply.github.com"
+          git add Cargo.toml Cargo.lock
+          git commit -m "chore(release): v${NEW} [skip ci]"
+          git tag "v${NEW}"
+          git push origin main --tags
