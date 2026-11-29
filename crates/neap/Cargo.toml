@@ -1,5 +1,5 @@
 [package]
-name = "oneturn"
+name = "neap"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

@@ -5,4 +5,4 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-oneturn = { path = "../../crates/oneturn" }
+neap = { path = "../../crates/neap" }

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/oneturn", "examples/counter"]
+members = ["crates/neap", "examples/counter"]
 
 [workspace.package]
 edition = "2021"

@@ -2,24 +2,27 @@
 
 > The moon asks once. The tide answers.
 
-neap is a small Rust library for phones and desktops, named for the smallest tide of the month. It lets a 1.5B to 4B model pick one action from a list your app already wrote, in one packed prompt and one JSON object. A turn that needs the model costs one call. Invalid JSON earns one repair, and then the turn ends.
+**neap is a Rust library** for running one action from a small on-device model. Your app declares the actions it allows in a short TOML or JSON catalog. A 1.5B to 4B model reads one packed prompt and returns one JSON object naming an action. neap validates that object, hands it to your code, and stops.
 
-You keep the model runtime, whether that is MLX, llama.cpp, LiteRT, or Foundation Models. neap never links any of them.
+- One model call per turn, and at most one repair.
+- No async runtime, no model runtime, and no network in the crate.
+- Runs on macOS, Windows, Linux, iOS, and Android.
 
-## Try the counter
+## Install
 
-The counter is a small app in this repo with two actions, `increment` and `answer`, and one number.
+neap is not on crates.io yet. Add a checkout of this repository:
 
-```bash
-cargo run -p counter -- "add 2"
-cargo run -p counter -- reset
+```toml
+# Cargo.toml
+[dependencies]
+neap = { path = "/path/to/neap/crates/neap" }
 ```
 
-The first prints `Counter is 2.` The second prints `Reset.` and never touches the model, because `try_fast` answers it before anything is packed. The example scripts the model's reply from the user's text, so it needs no weights and no network.
+Once it is published, the same line becomes `neap = "0.1"`.
 
-## Declaring actions
+## Use it
 
-A catalog is TOML or JSON, and `compile` takes either. This is the counter's catalog, with the pipeline and salvage sections left out:
+A catalog names the actions and their fields:
 
 ```toml
 [persona]
@@ -29,60 +32,108 @@ text = "Reply with one JSON object."
 text = "I didn't catch that."
 
 [[action]]
-name = "increment"
-description = "Add to the counter"
-risk = "write"
+name = "ack"
+description = "Acknowledge the message"
 reply = "handler"
-fields = [{ name = "step", type = "integer" }]
-
-[[action]]
-name = "answer"
-description = "Speak when no other action fits"
-reply = "model"
 fallback = true
-fields = [{ name = "reply", type = "string", required = true }]
 ```
 
-Every action has a short name, a description of 80 characters or fewer, and the fields it may carry. `compile` renders the list as one contract line and keeps it:
+Implement `Host` and run one turn:
+
+```rust
+use std::sync::Arc;
+use neap::{compile, ActionCall, Block, Effect, Host, InferRequest, Session, TurnView};
+
+struct App;
+
+impl Host for App {
+    fn complete(&mut self, request: &InferRequest) -> String {
+        // Send request.prompt to your runtime and return its raw text.
+        r#"{"action":"ack"}"#.to_string()
+    }
+    fn context(&mut self, _: &TurnView) -> Vec<Block> { Vec::new() }
+    fn try_fast(&mut self, _: &str) -> Option<Effect> { None }
+    fn act(&mut self, _: &ActionCall) -> Effect {
+        Effect::say("acknowledged")
+    }
+}
+
+fn main() -> Result<(), neap::Error> {
+    let compiled = Arc::new(compile(include_str!("catalog.toml"))?);
+    let mut session = Session::new(compiled);
+    let (effect, trace) = session.run(&mut App, "say hello")?;
+    println!("{} ({})", effect.reply, trace.finished_at);
+    Ok(())
+}
+```
+
+The full, runnable version is `crates/neap/examples/minimal.rs`. It scripts the model's reply, so it needs no weights:
+
+```bash
+cargo run -p neap --example minimal
+```
+
+Replace the scripted string with a call to MLX, llama.cpp, LiteRT, or Foundation Models, and the rest stays the same.
+
+## Platforms
+
+| App | Where neap runs | Model runtime | Today |
+| --- | --- | --- | --- |
+| macOS, Windows, Linux | A Rust binary or a Rust core inside Tauri or egui | Yours, in Rust | Works |
+| iOS | A Rust static library inside the Xcode project | MLX or Foundation Models, in Swift | Rust core done; bindings next |
+| Android | A Rust library inside the APK | LiteRT, in Kotlin | Rust core done; bindings next |
+
+### macOS, Windows, and Linux
+
+Add the crate to your binary and call `Session::run` from the code that handles a user message. If your UI runs on the main thread, run the model on a worker and keep the lock out of the model call with `start` and `resume`.
+
+The counter is a complete desktop example and runs on all three:
+
+```bash
+cargo run -p counter -- "add 2"
+cargo run -p counter -- reset
+```
+
+### iOS
+
+The Rust core is ready. A Swift app links it as a static library and calls it through an FFI surface. Swift keeps the model, so `complete` calls MLX or Foundation Models, and `act` changes the app's state.
+
+The FFI crate and generated Swift bindings are the next piece of work and are not in this repository yet. The Rust side that they wrap is `Session`, `Compiled`, and `Host`, unchanged.
+
+### Android
+
+The same shape: a Rust library packaged in the APK, called from Kotlin through JNI or UniFFI. Kotlin keeps the model, so `complete` calls LiteRT. The FFI crate is not here yet.
+
+The [platform notes](docs/platforms.md) list the target triples and the build commands for each, including the pieces still to add.
+
+## The catalog
+
+A catalog is TOML or JSON. Every action has a `name`, a `description` of 80 characters or fewer, and any fields. `compile` renders the actions into one contract line and keeps it:
 
 ```text
-Actions: increment{step?} | answer{reply*}. Return ONLY {"action":"<name>", ...}.
+Actions: ack. Return ONLY {"action":"<name>", ...}.
 ```
 
-A question mark means optional and a star means required. `risk` is `read`, `write`, or `ui`. `reply = "handler"` means your code chooses the sentence. `reply = "model"` lets the JSON carry one, and a non-empty reply from `act` replaces it. A `write` action must use a handler, and `compile` rejects a write with `reply = "model"`.
+`risk` is `read`, `write`, or `ui`. `reply = "handler"` means your code chooses the sentence. `reply = "model"` lets the JSON carry one. Mark exactly one action `fallback = true`. The person sees `[fallback].text` when parsing fails twice.
 
-Exactly one action is `fallback = true`. When parsing still fails, the person sees `[fallback].text`, and that action is left for the model to choose.
+The [catalog reference](docs/catalog.md) lists every key and every lint.
 
-Errors stop compilation, and warnings come back with the compiled result. The full `catalogs/counter.toml` also carries a small salvage table that renames a stray `response` field and turns `"one"` into `1` before validation.
+## The Host
 
-## Wiring a Host
+Only `complete` touches your model. It gets the packed prompt and returns the raw string. The request also carries `cache_prefix_bytes`, `max_output_tokens` (320 by default), and `stop` (`}`).
 
-`Host` has five methods, and only `complete` touches your model. It takes the packed prompt and returns the raw string. The request carries `cache_prefix_bytes`, `max_output_tokens` (320 by default), and `stop` (`}`).
+`context` returns this turn's live state as `Block`s. `try_fast` can answer without inference. `act` performs the chosen action and returns an `Effect`. `guard` reviews a model sentence when the catalog sets `guard = true`.
 
-`context` returns this turn's live state as `Block`s, which the packer may trim from the end. `try_fast` sees the user's text before packing and can answer without inference, which is how the counter resets. `act` gets the `ActionCall` and performs it, returning an `Effect` with the sentence to show and any UI hints.
+`start` packs the prompt and returns `Step::NeedModel` before any model work, so the caller can drop a lock. `resume` takes the raw string and performs the action, asks for the one repair, or finishes with the fallback sentence. `run` does both.
 
-`guard` sees the model's sentence before it is spoken and decides whether to keep it. It accepts by default, runs only when the catalog sets `guard = true`, and is skipped when your `act` reply has already replaced the model's.
-
-`FastCheck` values pushed onto the session run before `try_fast`, and the first one that returns an effect wins. A keyword table or a regex belongs there.
-
-The dynamic prompt budget is 1400 characters by default, with the persona and contract line ahead of it. When a prompt overflows, the packer drops memory first, then the oldest turns, then context blocks from the end, then shortens the user text. The persona and contract line are the stable prefix, and `cache_prefix_bytes` is its UTF-8 length, so a runtime that reuses its KV cache can skip that work on later turns.
-
-## Holding a lock across inference
-
-`start` packs the prompt and returns `Step::NeedModel` without calling the model. That is where your lock drops: run inference outside it, then call `resume` with the raw string. `resume` performs the action, asks for the one repair, or finishes with the fallback sentence. `run` does both steps for you, with at most two model calls, and the counter uses it.
-
-The `InferRequest` borrows the session's prompt buffer, so finish `complete` before the next `start` or `resume`.
-
-## What it refuses to do
+## What it refuses
 
 A turn gets one model call and at most one repair. There is no third attempt, no tool loop, and no chain of steps.
 
-A `write` action runs only if the first response was already valid. If a write becomes valid only on the repair pass, the person sees the fallback sentence and `act` never runs. Reads and UI actions can still run after a repair.
+A `write` action runs only when the first response was already valid. If a write becomes valid only on the repair pass, the person sees the fallback sentence and `act` is not called. Reads and UI actions can still run after a repair.
 
-The [architecture](docs/architecture.md) page follows a turn through the loop, and the [catalog reference](docs/catalog.md) lists every key.
+## Docs and license
 
-## Install
+The [architecture](docs/architecture.md) page follows a turn through the loop. The [catalog reference](docs/catalog.md) lists every key. The [platform notes](docs/platforms.md) cover linking.
 
-Add `oneturn = { path = "crates/oneturn" }` to `Cargo.toml` for now, or `oneturn = "0.1"` once it is on crates.io, then `use oneturn::Session;`.
-
-MIT OR Apache-2.0. `cargo test` runs 33 tests. Swift, Kotlin, and C bindings are not in this repository yet.
+MIT OR Apache-2.0. `cargo test` runs the crate tests.

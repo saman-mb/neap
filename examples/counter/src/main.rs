@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use oneturn::{compile, ActionCall, Block, Effect, Host, InferRequest, Session, TurnView};
+use neap::{compile, ActionCall, Block, Effect, Host, InferRequest, Session, TurnView};
 
 fn main() {
     let mut args = std::env::args().skip(1);
