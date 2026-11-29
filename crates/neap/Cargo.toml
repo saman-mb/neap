@@ -4,6 +4,7 @@ description = "Put a small local model to work when memory, battery, or budget a
 repository = "https://github.com/saman-mb/neap"
 keywords = ["llm", "local", "on-device", "agent"]
 categories = ["text-processing"]
+readme = "../../README.md"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

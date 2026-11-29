@@ -12,15 +12,13 @@ Small models are cheap, private, and offline, but on their own they are not depe
 
 ## Install
 
-neap is not on crates.io yet. Add a checkout of this repository:
+neap is on crates.io. Add it like any other dependency:
 
 ```toml
 # Cargo.toml
 [dependencies]
-neap = { path = "/path/to/neap/crates/neap" }
+neap = "0.1"
 ```
-
-Once it is published, the same line becomes `neap = "0.1"`.
 
 ## Use it
 
