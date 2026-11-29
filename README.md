@@ -1,6 +1,6 @@
 # neap
 
-![A pastel sea under a pale moon, with one small wave.](docs/hero.png)
+![An etched crescent moon with the word neap coming out of its hollow, above one low wave.](docs/hero.png)
 
 > The moon asks once. The tide answers.
 
