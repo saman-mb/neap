@@ -194,6 +194,6 @@ A `write` action runs only when the first response was already valid. If a write
 
 ## Docs and license
 
-The [architecture](docs/architecture.md) page follows a turn through the loop. The [catalog reference](docs/catalog.md) lists every key. The [platform notes](docs/platforms.md) cover linking.
+The [architecture](docs/architecture.md) page follows a turn through the loop. The [catalog reference](docs/catalog.md) lists every key. The [platform notes](docs/platforms.md) cover linking. The [mobile integration guide](docs/mobile.md) walks an iOS or Android app end to end: bindings, packaging, choosing a model per device, and downloading its weights without losing progress.
 
 MIT OR Apache-2.0. `cargo test` runs the crate tests.

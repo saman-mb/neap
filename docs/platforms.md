@@ -8,7 +8,7 @@ neap is pure Rust with no runtime baggage, so the one core compiles to native co
 | A Swift app on iOS | Rust core builds; the Swift bindings are the next piece |
 | A Kotlin app on Android | Rust core builds; the Kotlin bindings are the next piece |
 
-The bindings mean a small FFI crate that exports `compile`, `Session::run`, `Session::start`, and `Session::resume`, plus callback hooks for the five `Host` methods. That crate is not in this repository yet. The Rust it wraps is unchanged.
+The bindings mean a small FFI crate that exports `compile`, `Session::run`, `Session::start`, and `Session::resume`, plus callback hooks for the five `Host` methods. That crate is not in this repository yet. The Rust it wraps is unchanged. The [mobile integration guide](mobile.md) shows that crate's shape, the packaging commands for both stores, and the on-device pieces — model selection and resumable weight downloads — that the production iPhone integration validated.
 
 The shape is the same everywhere, so one diagram covers all three apps. Only the middle box changes per platform:
 
@@ -176,7 +176,7 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 cargo build -p neap --release --target aarch64-apple-ios
 ```
 
-That builds the Rust library, not yet a static library that Xcode can link. The missing piece is a `staticlib` wrapper with an FFI surface, or a UniFFI crate, plus the generated Swift bindings.
+That builds the Rust library, not yet a static library that Xcode can link. The missing piece is a `staticlib` wrapper with an FFI surface, or a UniFFI crate, plus the generated Swift bindings. The [mobile integration guide](mobile.md) covers both, end to end.
 
 Once that wrapper exists, the integration is:
 

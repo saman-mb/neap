@@ -773,15 +773,15 @@ text = "P"
 [fallback]
 text = "fb"
 [[action]]
-name = "set_initial_goal"
-description = "Set the initial goal"
-fields = [{ name = "include_optional_activity", type = "bool" }]
+name = "accept_long_action_name"
+description = "Accept a long action name"
+fields = [{ name = "accept_long_field_name", type = "bool" }]
 [[action]]
 name = "answer"
 description = "Speak"
 fallback = true
 "#;
         let compiled = compile(text).unwrap();
-        assert!(compiled.action_names().contains(&"set_initial_goal"));
+        assert!(compiled.action_names().contains(&"accept_long_action_name"));
     }
 }
