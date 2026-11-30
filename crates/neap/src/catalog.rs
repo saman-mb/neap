@@ -58,10 +58,16 @@ pub struct Compiled {
     pub persona: String,
     pub fallback_text: String,
     pub guard: bool,
+    pub action_key: String,
+    pub prompt_footer: String,
+    pub repair_footer: String,
+    pub writes_after_repair: bool,
+    pub repeat_user_in_recent: bool,
     pub max_dynamic_chars: usize,
     pub max_recent_turns: usize,
     pub max_turn_chars: usize,
     pub max_user_chars: usize,
+    pub max_memory_chars: Option<usize>,
     pub max_output_tokens: u32,
     pub compaction_chars: usize,
     pub compaction_after_turns: usize,
@@ -82,19 +88,26 @@ impl Compiled {
             .collect()
     }
 
+    pub fn action_key(&self) -> &str {
+        &self.action_key
+    }
+
     pub fn cache_prefix(&self) -> String {
         let mut out = String::with_capacity(self.persona.len() + self.contract.len() + 1);
         self.write_prefix(&mut out);
         out
     }
 
-    /// Stable prefix: persona (already ends in `\n`) plus the contract plus `\n`.
-    /// The returned length is UTF-8 bytes, which is the KV-cache boundary.
+    /// Stable prefix: persona plus the contract. An empty persona and contract
+    /// produce a zero-byte prefix, which lets a host keep the contract in a
+    /// separate system message.
     pub(crate) fn write_prefix(&self, buf: &mut String) -> usize {
         let start = buf.len();
         buf.push_str(&self.persona);
-        buf.push_str(&self.contract);
-        buf.push('\n');
+        if !self.contract.is_empty() {
+            buf.push_str(&self.contract);
+            buf.push('\n');
+        }
         buf.len() - start
     }
 
@@ -126,16 +139,28 @@ fn build(raw: RawCatalog) -> Result<Compiled, Error> {
     if !errors.is_empty() {
         return Err(Error::Catalog(errors.join("; ")));
     }
-    let contract = render_contract(&actions);
     let mut persona = raw
         .persona
         .and_then(|persona| persona.text)
         .unwrap_or_default();
-    if !persona.ends_with('\n') {
+    if !persona.is_empty() && !persona.ends_with('\n') {
         persona.push('\n');
     }
     let budget = raw.budget.unwrap_or_default();
     let pipeline = raw.pipeline.unwrap_or_default();
+    let action_key = pipeline
+        .action_key
+        .unwrap_or_else(|| "action".to_string());
+    let contract = pipeline
+        .contract
+        .map(|text| text.trim_end().to_string())
+        .unwrap_or_else(|| render_contract(&actions, &action_key));
+    let prompt_footer = pipeline
+        .prompt_footer
+        .unwrap_or_else(|| "Return ONLY valid JSON.".to_string());
+    let repair_footer = pipeline
+        .repair_footer
+        .unwrap_or_else(|| "Return ONLY valid JSON.".to_string());
     let fallback_text = raw
         .fallback
         .and_then(|fallback| fallback.text)
@@ -147,10 +172,16 @@ fn build(raw: RawCatalog) -> Result<Compiled, Error> {
         persona,
         fallback_text,
         guard: pipeline.guard.unwrap_or(false),
+        action_key,
+        prompt_footer,
+        repair_footer,
+        writes_after_repair: pipeline.writes_after_repair.unwrap_or(false),
+        repeat_user_in_recent: pipeline.repeat_user_in_recent.unwrap_or(false),
         max_dynamic_chars: budget.max_dynamic_chars.unwrap_or(1400),
         max_recent_turns: budget.max_recent_turns.unwrap_or(4),
         max_turn_chars: budget.max_turn_chars.unwrap_or(180),
         max_user_chars: budget.max_user_chars.unwrap_or(400),
+        max_memory_chars: budget.max_memory_chars,
         max_output_tokens: budget.max_output_tokens.unwrap_or(320),
         compaction_chars: budget.compaction_chars.unwrap_or(320),
         compaction_after_turns: budget.compaction_after_turns.unwrap_or(12),
@@ -181,7 +212,7 @@ fn salvage_parts(salvage: &Option<RawSalvage>) -> (Vec<(String, String)>, Vec<Va
     (aliases, maps)
 }
 
-fn render_contract(actions: &[Action]) -> String {
+fn render_contract(actions: &[Action], action_key: &str) -> String {
     let body = actions
         .iter()
         .map(|action| {
@@ -202,7 +233,7 @@ fn render_contract(actions: &[Action]) -> String {
         })
         .collect::<Vec<_>>()
         .join(" | ");
-    format!("Actions: {body}. Return ONLY {{\"action\":\"<name>\", ...}}.")
+    format!("Actions: {body}. Return ONLY {{\"{action_key}\":\"<name>\", ...}}.")
 }
 
 fn analyze(raw: &RawCatalog) -> (Vec<Action>, Vec<Lint>) {
@@ -333,6 +364,20 @@ fn analyze(raw: &RawCatalog) -> (Vec<Action>, Vec<Lint>) {
             push_error(&mut lints, format!("preset must be mobile, found {preset}"));
         }
     }
+    if let Some(pipeline) = &raw.pipeline {
+        if let Some(key) = &pipeline.action_key {
+            if !valid_ident(key) {
+                push_error(&mut lints, format!("invalid action key {key}"));
+            }
+        }
+        if pipeline
+            .prompt_footer
+            .as_deref()
+            .is_some_and(|footer| footer.trim().is_empty())
+        {
+            push_error(&mut lints, "prompt footer is empty");
+        }
+    }
     let fallback_text = raw
         .fallback
         .as_ref()
@@ -353,7 +398,7 @@ fn push_error(lints: &mut Vec<Lint>, message: impl Into<String>) {
 
 fn valid_ident(name: &str) -> bool {
     let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > 16 {
+    if bytes.is_empty() || bytes.len() > 32 {
         return false;
     }
     if !bytes[0].is_ascii_lowercase() {
@@ -422,6 +467,7 @@ struct RawBudget {
     max_recent_turns: Option<usize>,
     max_turn_chars: Option<usize>,
     max_user_chars: Option<usize>,
+    max_memory_chars: Option<usize>,
     max_output_tokens: Option<u32>,
     compaction_chars: Option<usize>,
     compaction_after_turns: Option<usize>,
@@ -431,6 +477,12 @@ struct RawBudget {
 struct RawPipeline {
     preset: Option<String>,
     guard: Option<bool>,
+    action_key: Option<String>,
+    contract: Option<String>,
+    prompt_footer: Option<String>,
+    repair_footer: Option<String>,
+    writes_after_repair: Option<bool>,
+    repeat_user_in_recent: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -659,5 +711,77 @@ fallback = true
 "#;
         let err = compile(text).unwrap_err();
         assert!(err.to_string().contains("preset"));
+    }
+
+    const INTENT_CATALOG: &str = r#"
+[persona]
+text = "Sys"
+[pipeline]
+action_key = "intent"
+prompt_footer = "Return ONLY valid result JSON."
+writes_after_repair = true
+repeat_user_in_recent = true
+[fallback]
+text = "fb"
+[[action]]
+name = "update_item"
+description = "Edit an item"
+fields = [{ name = "action", type = "string" }]
+[[action]]
+name = "answer"
+description = "Speak"
+fallback = true
+fields = [{ name = "reply", type = "string", required = true }]
+"#;
+
+    #[test]
+    fn action_key_and_pipeline_options_are_compiled() {
+        let compiled = compile(INTENT_CATALOG).unwrap();
+        assert_eq!(compiled.action_key(), "intent");
+        assert_eq!(compiled.prompt_footer, "Return ONLY valid result JSON.");
+        assert_eq!(compiled.repair_footer, "Return ONLY valid JSON.");
+        assert!(compiled.writes_after_repair);
+        assert!(compiled.repeat_user_in_recent);
+        assert!(compiled.contract_line().contains("\"intent\""));
+        assert!(compiled.contract_line().contains("update_item{action?}"));
+    }
+
+    #[test]
+    fn empty_contract_and_persona_produce_a_zero_byte_prefix() {
+        let text = r#"
+[persona]
+text = ""
+[pipeline]
+contract = ""
+[fallback]
+text = "fb"
+[[action]]
+name = "answer"
+description = "Speak"
+fallback = true
+"#;
+        let compiled = compile(text).unwrap();
+        assert_eq!(compiled.contract_line(), "");
+        assert_eq!(compiled.cache_prefix(), "");
+    }
+
+    #[test]
+    fn long_action_and_field_names_are_accepted() {
+        let text = r#"
+[persona]
+text = "P"
+[fallback]
+text = "fb"
+[[action]]
+name = "set_initial_goal"
+description = "Set the initial goal"
+fields = [{ name = "include_optional_activity", type = "bool" }]
+[[action]]
+name = "answer"
+description = "Speak"
+fallback = true
+"#;
+        let compiled = compile(text).unwrap();
+        assert!(compiled.action_names().contains(&"set_initial_goal"));
     }
 }

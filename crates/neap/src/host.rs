@@ -41,6 +41,21 @@ pub trait Host {
     fn context(&mut self, turn: &TurnView) -> Vec<Block>;
     fn try_fast(&mut self, text: &str) -> Option<Effect>;
     fn act(&mut self, call: &ActionCall) -> Effect;
+
+    /// Host-side schema validation and normalization. Runs after the catalog's
+    /// flat field checks and before dispatch. An error triggers the same
+    /// one-shot repair as a malformed model response.
+    fn validate(&mut self, call: &mut ActionCall) -> Result<(), String> {
+        let _ = call;
+        Ok(())
+    }
+
+    /// Domain fallback after two unusable model responses. Return `None` to
+    /// speak the catalog's fallback text.
+    fn fallback(&mut self) -> Option<Effect> {
+        None
+    }
+
     fn guard(&mut self, user: &str, reply: &str) -> bool {
         let _ = (user, reply);
         true
