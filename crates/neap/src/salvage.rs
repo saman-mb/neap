@@ -61,6 +61,23 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
         }
     }
 
+    let mut saw_coerce = false;
+    for entry in &compiled.maps {
+        let Some(current) = map.get(&entry.field).and_then(Value::as_str) else {
+            continue;
+        };
+        let current = current.to_string();
+        if entry
+            .from
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(&current))
+            && current != entry.to
+        {
+            map.insert(entry.field.clone(), Value::String(entry.to.clone()));
+            saw_coerce = true;
+        }
+    }
+
     let mut saw_fuzzy = false;
     if let Some(current) = map
         .get(action_key)
@@ -79,23 +96,6 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
         }
     }
 
-    let mut saw_coerce = false;
-    for entry in &compiled.maps {
-        let Some(current) = map.get(&entry.field).and_then(Value::as_str) else {
-            continue;
-        };
-        let current = current.to_string();
-        if entry
-            .from
-            .iter()
-            .any(|candidate| candidate.eq_ignore_ascii_case(&current))
-            && current != entry.to
-        {
-            map.insert(entry.field.clone(), Value::String(entry.to.clone()));
-            saw_coerce = true;
-        }
-    }
-
     let mut saw_drop = false;
     if let Some(name) = map
         .get(action_key)
@@ -108,6 +108,11 @@ pub fn salvage(compiled: &Compiled, raw: &str) -> Result<Salvaged, String> {
                 let Some(current) = map.get(&field.name).cloned() else {
                     continue;
                 };
+                if !field.required && current.is_null() {
+                    map.remove(&field.name);
+                    saw_coerce = true;
+                    continue;
+                }
                 match (field.ty, current) {
                     (FieldType::String, Value::Object(obj)) => {
                         map.insert(field.name.clone(), Value::String(object_to_string(&obj)));
@@ -445,6 +450,50 @@ fields = [{ name = "reply", type = "string" }]
         let raw = r#"{"action":"delete","label":"old"}"#;
         let salvaged = salvage(&compiled, raw).unwrap();
         assert!(salvaged.value.get("intent").is_none());
+        assert_eq!(salvage(&compiled, raw).unwrap().value["action"], "delete");
+    }
+
+    #[test]
+    fn strips_null_from_optional_fields() {
+        let compiled = compile(INTENT_CATALOG).unwrap();
+        let raw = r#"{"intent":"update_item","action":"delete","label":null}"#;
+        let salvaged = salvage(&compiled, raw).unwrap();
+        assert!(salvaged.value.get("label").is_none());
         assert_eq!(salvaged.value["action"], "delete");
+    }
+
+    #[test]
+    fn value_map_remaps_action_key() {
+        let catalog = r#"
+[pipeline]
+action_key = "intent"
+
+[fallback]
+text = "ok"
+
+[[salvage.map]]
+field = "intent"
+from = ["set_profile"]
+to = "update_profile"
+
+[[action]]
+name = "update_profile"
+description = "Update profile"
+risk = "write"
+reply = "handler"
+fields = [{ name = "age", type = "integer" }]
+
+[[action]]
+name = "answer"
+description = "Answer"
+risk = "read"
+reply = "model"
+fallback = true
+"#;
+        let compiled = compile(catalog).unwrap();
+        let raw = r#"{"intent":"set_profile","age":30}"#;
+        let salvaged = salvage(&compiled, raw).unwrap();
+        assert_eq!(salvaged.value["intent"], "update_profile");
+        assert_eq!(salvaged.value["age"], 30);
     }
 }

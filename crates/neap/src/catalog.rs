@@ -346,8 +346,13 @@ fn analyze(raw: &RawCatalog) -> (Vec<Action>, Vec<Lint>) {
                 push_error(&mut lints, format!("alias target {to} is not a known field"));
             }
         }
+        let action_key = raw
+            .pipeline
+            .as_ref()
+            .and_then(|p| p.action_key.as_deref())
+            .unwrap_or("action");
         for entry in &salvage.map {
-            if !known_fields.contains(&entry.field) {
+            if entry.field != action_key && !known_fields.contains(&entry.field) {
                 push_error(
                     &mut lints,
                     format!("salvage map field {} is not a known field", entry.field),
