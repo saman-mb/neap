@@ -7,13 +7,15 @@
 
 > The moon asks once. The tide answers.
 
-**neap is a Rust library** for letting an app that is short on memory, battery, or budget put a small local model to work. The model is whatever fits the device — a phone, a low-power laptop — the parameter count is not the point; the useful work is. Your app declares the actions it allows in a short TOML or JSON catalog. The model reads one packed prompt and returns one JSON object naming an action. neap validates that object, hands it to your code, and stops.
+**neap** puts a small local model to work on a phone, a Raspberry Pi, or any device short on memory, battery, or budget. Frontier models try to do everything. A specialist does a few actions well — and neap holds it to that list.
 
-Small models are cheap, private, and offline, but on their own they are not dependable: they emit broken JSON, invent actions, and drift off task. neap holds one to a hard contract. That contract is what makes a small model safe to wire into a real app.
+Your app declares the actions it allows in a short TOML or JSON catalog. The model reads one packed prompt and returns one JSON object naming an action. neap validates that object, hands it to your code, and stops. Small models are cheap, private, and offline, but on their own they invent actions and emit broken JSON. The contract is what makes them safe to wire into a real app.
 
 - One model call per turn, and at most one repair.
 - No async runtime, no model runtime, and no network in the crate.
-- Written in pure Rust with no runtime baggage, so one core compiles to native code and runs practically anywhere: a mobile app on iOS or Android, a desktop app on a low-power macOS, Windows, or Linux machine.
+- Pure Rust — one core for iOS, Android, desktop, and embedded hosts.
+
+Train the specialist on Apple Silicon with [cutter-lm](https://github.com/saman-mb/cutter-lm), then run it here under the catalog.
 
 ## Install
 
@@ -22,7 +24,7 @@ neap is on crates.io. Add it like any other dependency:
 ```toml
 # Cargo.toml
 [dependencies]
-neap = "0.1"
+neap = "0.2"
 ```
 
 ## Use it
@@ -196,6 +198,10 @@ Only `complete` touches your model. It gets the packed prompt and returns the ra
 The refusal list is the point: it is what makes a small model safe to wire into a real app. A turn gets one model call and at most one repair. There is no third attempt, no tool loop, and no chain of steps.
 
 A `write` action runs only when the first response was already valid. If a write becomes valid only on the repair pass, the person sees the fallback sentence and `act` is not called. Reads and UI actions can still run after a repair.
+
+## Train the specialist
+
+neap does not train weights. For Apple Silicon LoRA training, fuse, quantize, and eval of a tiny specialist aimed at phones and other low-memory devices, use [cutter-lm](https://github.com/saman-mb/cutter-lm). cutter-lm produces the model; neap holds it to the catalog at runtime.
 
 ## Docs and license
 
