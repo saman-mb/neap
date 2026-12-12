@@ -1,5 +1,10 @@
 ![An etched crescent moon with the word neap coming out of its hollow, above one low wave.](assets/hero.png)
 
+[![crates.io](https://img.shields.io/crates/v/neap.svg)](https://crates.io/crates/neap)
+[![docs.rs](https://docs.rs/neap/badge.svg)](https://docs.rs/neap)
+[![ci](https://github.com/saman-mb/neap/actions/workflows/ci.yml/badge.svg)](https://github.com/saman-mb/neap/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE-MIT)
+
 > The moon asks once. The tide answers.
 
 **neap is a Rust library** for letting an app that is short on memory, battery, or budget put a small local model to work. The model is whatever fits the device — a phone, a low-power laptop — the parameter count is not the point; the useful work is. Your app declares the actions it allows in a short TOML or JSON catalog. The model reads one packed prompt and returns one JSON object naming an action. neap validates that object, hands it to your code, and stops.
